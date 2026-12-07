@@ -1,0 +1,12 @@
+[submodule "crosvm"]
+	path = repos/crosvm
+	url = https://github.com/google/crosvm.git
+[submodule "gfxstream"]
+	path = repos/gfxstream
+	url = https://android.googlesource.com/platform/hardware/google/gfxstream
+[submodule "angle"]
+	path = repos/angle
+	url = https://android.googlesource.com/platform/external/angle
+[submodule "aehd"]
+	path = repos/aehd
+	url = https://github.com/google/android-emulator-hypervisor-driver.git

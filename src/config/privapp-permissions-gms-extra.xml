@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <privapp-permissions package="com.google.android.gms">
+        <permission name="android.permission.ACCESS_DOWNLOAD_MANAGER"/>
+        <permission name="android.permission.ACCESS_DOWNLOAD_MANAGER_ADVANCED"/>
+        <permission name="android.permission.CALL_AUDIO_INTERCEPTION"/>
+        <permission name="android.permission.FORCE_STOP_PACKAGES"/>
+        <permission name="android.permission.INSTALL_LOCATION_PROVIDER"/>
+        <permission name="android.permission.LOG_COMPAT_CHANGE"/>
+        <permission name="android.permission.PACKET_KEEPALIVE_OFFLOAD"/>
+        <permission name="android.permission.PROVIDE_DEFAULT_ENABLED_CREDENTIAL_SERVICE"/>
+        <permission name="android.permission.PROVIDE_REMOTE_CREDENTIALS"/>
+        <permission name="android.permission.READ_COMPAT_CHANGE_CONFIG"/>
+        <permission name="android.permission.SATELLITE_COMMUNICATION"/>
+        <permission name="android.permission.SET_LOW_POWER_STANDBY_PORTS"/>
+        <permission name="com.android.chrome.TOS_ACKED"/>
+        <permission name="com.android.vending.TOS_ACKED"/>
+        <permission name="com.android.vending.billing.ADD_CREDIT_CARD"/>
+        <permission name="com.android.vending.billing.BILLING_ACCOUNT_SERVICE"/>
+        <permission name="com.google.android.apps.now.OPT_IN_WIZARD"/>
+        <permission name="com.google.android.c2dm.permission.SEND"/>
+        <permission name="com.google.android.finsky.permission.GEARHEAD_SERVICE"/>
+        <permission name="com.google.android.googlequicksearchbox.permission.PAUSE_HOTWORD"/>
+        <permission name="com.google.android.gtalkservice.permission.SEND_HEARTBEAT"/>
+        <permission name="com.google.android.permission.BROADCAST_DATA_MESSAGE"/>
+        <permission name="com.google.android.setupwizard.SETUP_PROGRESS_SERVICE"/>
+        <permission name="com.google.android.setupwizard.WRITE_DEVICE_ORIGIN"/>
+        <permission name="com.google.android.xmpp.permission.BROADCAST"/>
+        <permission name="com.google.android.xmpp.permission.XMPP_ENDPOINT_BROADCAST"/>
+    </privapp-permissions>
+</permissions>

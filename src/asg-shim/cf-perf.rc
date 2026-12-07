@@ -1,0 +1,7 @@
+# Cuttlefish Windows AEHD + gfxstream tuning:
+# - Keep ACPI C1 HLT enabled (do NOT hold /dev/cpu_dma_latency=0) to avoid 8-vCPU VMRUN
+#   polling contention with AEHD v2.2 NPT operations.
+# - Disable TTWU_QUEUE cross-vCPU CAL IPI wakelists.
+on boot
+    mount debugfs debugfs /sys/kernel/debug
+    write /sys/kernel/debug/sched/features NO_TTWU_QUEUE

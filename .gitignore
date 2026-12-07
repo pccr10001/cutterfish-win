@@ -1,0 +1,43 @@
+# Build outputs
+out/
+runtime/
+build/
+**/bin/
+**/obj/
+**/target/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+*.so
+*.a
+*.apk
+*.idsig
+*.jks
+*.keystore
+
+# VM images, disks, logs, proprietary archives
+*.img
+*.qcow2
+*.raw
+*.apex
+*.tar
+*.tar.gz
+*.zip
+*.log
+*.dmp
+vm-settings.json
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+__pycache__/
+*.pyc

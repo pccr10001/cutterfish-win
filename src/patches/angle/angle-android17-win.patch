@@ -1,0 +1,43 @@
+diff --git a/src/compiler/translator/tree_util/FindPreciseNodes.cpp b/src/compiler/translator/tree_util/FindPreciseNodes.cpp
+index 877f1e28..b278805c 100644
+--- a/src/compiler/translator/tree_util/FindPreciseNodes.cpp
++++ b/src/compiler/translator/tree_util/FindPreciseNodes.cpp
+@@ -74,8 +74,10 @@ const TVariable *AccessChain::build(TIntermTyped *lvalue)
+     {
+         const TVariable *var = &lvalue->getAsSymbolNode()->variable();
+ 
+-        // For fields of nameless interface blocks, add the field index too.
+-        if (var->getType().getInterfaceBlock() != nullptr)
++        // For fields of nameless interface blocks, add the index stored in the symbol's type.
++        // For named blocks, the index is added when handling EOpIndexDirectInterfaceBlock below.
++        // (Upstream ANGLE commit 83568fb / angleproject:586028676)
++        if (var->getType().getInterfaceBlock() != nullptr && !var->getType().isInterfaceBlock())
+         {
+             mChain.push_back(var->getType().getInterfaceBlockFieldIndex());
+         }
+@@ -88,7 +90,10 @@ const TVariable *AccessChain::build(TIntermTyped *lvalue)
+     }
+ 
+     TIntermBinary *binary = lvalue->getAsBinaryNode();
+-    ASSERT(binary);
++    if (!binary)
++    {
++        return nullptr;
++    }
+ 
+     TOperator op = binary->getOp();
+     ASSERT(IsIndexOp(op));
+diff --git a/src/libANGLE/renderer/vulkan/vk_renderer.cpp b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+index 0dd3692d..b00bc5f2 100644
+--- a/src/libANGLE/renderer/vulkan/vk_renderer.cpp
++++ b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+@@ -6104,7 +6104,8 @@ void Renderer::initFeatures(const vk::ExtensionNameList &deviceExtensionNames,
+ 
+     ANGLE_FEATURE_CONDITION(
+         &mFeatures, allowPipelineStatisticsForPrimitivesGeneratedQuery,
+-        mFeatures.supportsPipelineStatisticsQuery.enabled && (isSamsung || isQualcommProprietary));
++        mFeatures.supportsPipelineStatisticsQuery.enabled &&
++            (isSamsung || isQualcommProprietary || (IsAndroid() && isNvidia)));
+ 
+     ANGLE_FEATURE_CONDITION(&mFeatures, destroyOldSwapchainInSharedPresentMode, IsAndroid());
+ 

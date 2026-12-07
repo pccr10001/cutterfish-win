@@ -1,0 +1,276 @@
+<Window x:Class="Android14Win.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:Android14Win.Controls"
+        Title="Android 14 VM — Cuttlefish (AEHD + RTX GPU)"
+        Width="600" Height="920"
+        MinWidth="380" MinHeight="420"
+        Background="{StaticResource BgDark}"
+        Foreground="{StaticResource TextPrimary}"
+        AllowDrop="True"
+        DragOver="Window_DragOver"
+        DragLeave="Window_DragLeave"
+        Drop="Window_Drop"
+        Closing="Window_Closing"
+        Loaded="Window_Loaded">
+
+    <Window.Resources>
+        <Style x:Key="SideBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="54" />
+            <Setter Property="Margin" Value="6,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource PanelHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource PanelPressed}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AdbToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="#2A2F3A" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+            <Setter Property="Height" Value="58" />
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10" Padding="4">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="ADB" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="stateTxt" Text="OFF" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#14532D" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#22C55E" />
+                                <Setter TargetName="stateTxt" Property="Text" Value="ON" />
+                                <Setter TargetName="stateTxt" Property="Foreground" Value="#4ADE80" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="28" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="78" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Main Android Display Area (Native RTX GPU HWND — ZERO frame streaming) -->
+        <Border Grid.Row="0" Grid.Column="0" Background="#0B0D10" ClipToBounds="True">
+            <Grid x:Name="ViewportHost" Background="#0B0D10">
+                <ctrl:CfDisplayHost x:Name="DisplayHost"
+                                    Visibility="Hidden"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch" />
+
+                <!-- Loading Overlay -->
+                <Border x:Name="LoadingOverlay" Background="#E60B0D10" Visibility="Visible">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="LoadingTitle" Text="正在啟動 Cuttlefish Android 14..."
+                                   FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock x:Name="LoadingSub" Text="AEHD v2.2 + RTX 4070 Ti SUPER 原生硬體加速 + Widevine L3 + Houdini 14"
+                                   FontSize="12" Foreground="{StaticResource TextMuted}"
+                                   HorizontalAlignment="Center" Margin="0,8,0,0" />
+                        <ProgressBar IsIndeterminate="True" Width="240" Height="4" Margin="0,16,0,0"
+                                     Foreground="{StaticResource AccentBlue}" Background="#252A34" BorderThickness="0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Drag & Drop Overlay -->
+                <Border x:Name="DropOverlay" Background="#E61E293B" BorderBrush="{StaticResource AccentBlue}"
+                        BorderThickness="3" CornerRadius="12" Margin="18" Visibility="Collapsed">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="放開以安裝套件" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                        <TextBlock Text="支援 .apk / .xapk / .apks / .apkm（應用程式）與 .zip（系統套件／GApps，刷完自動重開）"
+                                   FontSize="13" Foreground="#CBD5E1" Margin="0,8,0,0" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Busy Task Overlay (APK / ZIP Flashing) -->
+                <Border x:Name="TaskOverlay" Background="#E60F172A" Visibility="Collapsed">
+                    <Border Background="{StaticResource PanelDark}" BorderBrush="{StaticResource BorderSubtle}"
+                            BorderThickness="1" CornerRadius="12" Padding="20" MaxWidth="420" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <StackPanel>
+                            <TextBlock x:Name="TaskTitle" Text="正在安裝..." FontSize="16" FontWeight="SemiBold" Foreground="White" />
+                            <ProgressBar x:Name="TaskProgress" Height="6" Minimum="0" Maximum="100" Value="0"
+                                         Margin="0,12,0,8" Foreground="{StaticResource AccentBlue}" Background="#2D323E" BorderThickness="0" />
+                            <TextBlock x:Name="TaskDetail" Text="" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Right-Side Vertical Control Bar -->
+        <Border Grid.Row="0" Grid.Column="1" Grid.RowSpan="2"
+                Background="{StaticResource PanelDark}"
+                BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1,0,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,8,0,8">
+                    <!-- Single Rotate Toggle Button (Virtual Accelerometer Portrait <-> Landscape) -->
+                    <Button x:Name="BtnRotate" Style="{StaticResource SideBtnStyle}" Height="54" Click="BtnRotate_Click"
+                            ToolTip="透過虛擬加速度計切換直向 / 橫向（視窗與 Android 亦會自動雙向同步方向）">
+                        <StackPanel>
+                            <TextBlock Text="⟳" FontSize="20" Foreground="#60A5FA" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="RotateLabel" Text="旋轉" FontSize="11" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center" Margin="0,-1,0,0" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Back -->
+                    <Button Style="{StaticResource SideBtnStyle}" Click="BtnBack_Click" ToolTip="返回 (Back)">
+                        <StackPanel>
+                            <TextBlock Text="◀" FontSize="16" HorizontalAlignment="Center" />
+                            <TextBlock Text="返回" FontSize="11" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Home -->
+                    <Button Style="{StaticResource SideBtnStyle}" Click="BtnHome_Click" ToolTip="主畫面 (Home)">
+                        <StackPanel>
+                            <TextBlock Text="●" FontSize="17" HorizontalAlignment="Center" />
+                            <TextBlock Text="Home" FontSize="11" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Recents / Overview -->
+                    <Button Style="{StaticResource SideBtnStyle}" Click="BtnRecents_Click" ToolTip="多工切換 (Overview)">
+                        <StackPanel>
+                            <TextBlock Text="■" FontSize="15" HorizontalAlignment="Center" />
+                            <TextBlock Text="多工" FontSize="11" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button>
+
+                    <Separator Background="{StaticResource BorderSubtle}" Margin="10,6" />
+
+                    <!-- ADB Toggle Switch -->
+                    <ToggleButton x:Name="BtnAdbToggle" Style="{StaticResource AdbToggleStyle}"
+                                  IsChecked="True" Click="BtnAdbToggle_Click"
+                                  ToolTip="開關 Android ADB 除錯服務 (不影響主機中文輸入法、按鍵與安裝口)" />
+
+                    <!-- Unified Package Installer (.apk / .xapk / .apks / .apkm / .zip) -->
+                    <Button Style="{StaticResource SideBtnStyle}" Click="BtnInstallPackage_Click"
+                            ToolTip="安裝應用程式或系統套件（支援 .apk / .xapk / .apks / .apkm / .zip，亦可直接拖曳至視窗）">
+                        <StackPanel>
+                            <TextBlock Text="📦" FontSize="17" HorizontalAlignment="Center" />
+                            <TextBlock Text="安裝套件" FontSize="10" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button>
+
+                    <Separator Background="{StaticResource BorderSubtle}" Margin="10,6" />
+
+                    <!-- Volume + / - -->
+                    <Button Style="{StaticResource SideBtnStyle}" Height="42" Click="BtnVolUp_Click" ToolTip="音量調大">
+                        <TextBlock Text="🔊 +" FontSize="13" />
+                    </Button>
+                    <Button Style="{StaticResource SideBtnStyle}" Height="42" Click="BtnVolDown_Click" ToolTip="音量調小">
+                        <TextBlock Text="🔉 -" FontSize="13" />
+                    </Button>
+
+                    <!-- Reboot VM -->
+                    <Button Style="{StaticResource SideBtnStyle}" Click="BtnReboot_Click" ToolTip="重新啟動 Android 14">
+                        <StackPanel>
+                            <TextBlock Text="⟳" FontSize="18" HorizontalAlignment="Center" />
+                            <TextBlock Text="重開機" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Settings (Resolution / DPI / FPS Limit / VSync) -->
+                    <Button Style="{StaticResource SideBtnStyle}" Click="BtnSettings_Click" ToolTip="設定解析度、DPI、FPS 上限 (無上限/60/120) 與垂直同步">
+                        <StackPanel>
+                            <TextBlock Text="⚙" FontSize="18" HorizontalAlignment="Center" />
+                            <TextBlock Text="設定" FontSize="10" Foreground="#60A5FA" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Toggle Log Panel -->
+                    <Button Style="{StaticResource SideBtnStyle}" Height="44" Click="BtnToggleLog_Click" ToolTip="展開 / 收合日誌視窗">
+                        <StackPanel>
+                            <TextBlock Text="≡" FontSize="16" HorizontalAlignment="Center" />
+                            <TextBlock Text="日誌" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Collapsible Live Log Drawer -->
+        <Border x:Name="LogDrawer" Grid.Row="1" Grid.Column="0" Height="160"
+                Background="#0F1115" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0"
+                Visibility="Collapsed">
+            <TextBox x:Name="LogTextBox"
+                     IsReadOnly="True"
+                     Background="Transparent"
+                     Foreground="#CBD5E1"
+                     BorderThickness="0"
+                     FontFamily="Consolas"
+                     FontSize="11"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     TextWrapping="NoWrap"
+                     Padding="8" />
+        </Border>
+
+        <!-- Compact Bottom Status Bar -->
+        <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                Background="#101216" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0"
+                Padding="10,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusText" Grid.Column="0" Text="初始化中..."
+                           FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="CtlBadge" Text="CTL: 等待" FontSize="11" Foreground="#94A3B8" Margin="8,0,0,0" />
+                    <TextBlock x:Name="ImeBadge" Text="IME: 等待" FontSize="11" Foreground="#94A3B8" Margin="10,0,0,0"
+                               ToolTip="Windows 中文輸入法、雙向剪貼簿與 Android 螢幕轉向即時同步通道 (免 ADB)" />
+                    <TextBlock x:Name="GpuBadge" Text="GPU 直通" FontSize="11" Foreground="#60A5FA" Margin="10,0,0,0" />
+                    <TextBlock x:Name="ResBadge" Text="720×1080" FontSize="11" Foreground="#94A3B8" Margin="10,0,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

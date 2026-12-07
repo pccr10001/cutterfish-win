@@ -1,0 +1,9 @@
+# Preserve exact bytes in unified patch files so `git apply` works identically on every OS
+*.patch -text
+
+# Guest Linux/Android shell & init scripts must stay LF
+*.sh text eol=lf
+*.rc text eol=lf
+
+# Windows batch scripts should use CRLF
+*.bat text eol=crlf

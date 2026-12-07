@@ -1,0 +1,11 @@
+{
+  "Width": 1920,
+  "Height": 1080,
+  "Dpi": 320,
+  "FpsLimit": 120,
+  "VSync": false,
+  "CpuCores": 8,
+  "MemoryMb": 9216,
+  "GpuDevice": "",
+  "EffectiveRefreshRate": 120
+}
