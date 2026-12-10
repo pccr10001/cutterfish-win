@@ -100,6 +100,7 @@ public partial class MainWindow : Window
 
         _rootDir = ResolveProjectRoot();
         _settings = VmSettings.Load(_rootDir);
+        Ui.SetLanguage(_settings.Language);
 
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string adbExe = Path.Combine(localAppData, "Android", "Sdk", "platform-tools", "adb.exe");
@@ -133,7 +134,7 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(() =>
             {
-                ImeBadge.Text = connected ? "IME+剪貼簿: 同步" : "IME: 等待";
+                ImeBadge.Text = connected ? Ui.Text("IME：就緒", "IME: Ready") : Ui.Text("IME：等待", "IME: Waiting");
                 ImeBadge.Foreground = connected
                     ? new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80))
                     : new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
@@ -150,7 +151,7 @@ public partial class MainWindow : Window
             {
                 if (_imeBridge.IsConnected)
                 {
-                    ImeBadge.Text = focused ? "IME: 可輸入中文" : "IME+剪貼簿: 同步";
+                    ImeBadge.Text = focused ? Ui.Text("IME：輸入中", "IME: Active") : Ui.Text("IME：就緒", "IME: Ready");
                 }
             });
         };
@@ -184,7 +185,7 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(() =>
             {
-                CtlBadge.Text = connected ? "CTL: 就緒" : "CTL: 等待";
+                CtlBadge.Text = connected ? Ui.Text("CTL：就緒", "CTL: Ready") : Ui.Text("CTL：等待", "CTL: Waiting");
                 CtlBadge.Foreground = connected
                     ? new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80))
                     : new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
@@ -464,25 +465,24 @@ public partial class MainWindow : Window
         ResBadge.Text = $"{w}×{h}{angleTag} @{_settings.Dpi}dpi";
 
         bool isLand = IsCurrentGuestLandscape;
-        RotateLabel.Text = isLand ? "轉直向" : "轉橫向";
         BtnRotate.ToolTip = isLand
-            ? $"目前：橫向 ({_rotation * 90}°) — 點擊透過虛擬加速度計切換為直向（視窗與 VM 亦會自動雙向同步）"
-            : $"目前：直向 ({_rotation * 90}°) — 點擊透過虛擬加速度計切換為橫向（視窗與 VM 亦會自動雙向同步）";
+            ? Ui.Text("轉為直向", "Rotate to portrait")
+            : Ui.Text("轉為橫向", "Rotate to landscape");
 
-        string fpsLabel = _settings.FpsLimit == 0 ? "無上限" : $"{_settings.FpsLimit} FPS";
+        string fpsLabel = _settings.FpsLimit == 0 ? Ui.Text("無上限", "Unlimited") : $"{_settings.FpsLimit} FPS";
         string vs = _settings.VSync ? " VSync" : "";
         string gpuTag = GetActiveGpuShortTag();
         GpuBadge.Text = $"{gpuTag} {fpsLabel}{vs}";
         string fullGpu = !string.IsNullOrWhiteSpace(_detectedGpuName)
             ? _detectedGpuName
-            : (string.IsNullOrWhiteSpace(_settings.GpuDevice) ? "自動選擇 GPU" : _settings.GpuDevice);
+            : (string.IsNullOrWhiteSpace(_settings.GpuDevice) ? Ui.Text("自動選擇 GPU", "Auto GPU") : _settings.GpuDevice);
         GpuBadge.ToolTip = $"{fullGpu} (ANGLE ES 3.2 / Vulkan 1.3)";
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        AppendLog("Windows Host IME + 雙向剪貼簿 + 轉向偵測 Bridge 監聽於 127.0.0.1:27183 (免 ADB)");
-        AppendLog("Windows Control + 虛擬加速度計 Bridge 監聽於 127.0.0.1:27184 (免 ADB)");
+        AppendLog("IME, clipboard and orientation bridge listening on 127.0.0.1:27183");
+        AppendLog("Control and virtual accelerometer bridge listening on 127.0.0.1:27184");
 
         DisplayHost.Visibility = Visibility.Visible;
         DisplayHost.UpdateLayout();
@@ -505,9 +505,9 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendLog($"啟動失敗：{ex.Message}");
-            SetStatus("啟動失敗：" + ex.Message);
-            LoadingTitle.Text = "無法啟動 Cuttlefish Android 14";
+            AppendLog($"Startup failed: {ex.Message}");
+            SetStatus(Ui.Text("啟動失敗：", "Startup failed: ") + ex.Message);
+            LoadingTitle.Text = Ui.Text("無法啟動 Cuttlefish Android 14", "Could not start Cuttlefish Android 14");
             LoadingSub.Text = ex.Message;
             LogDrawer.Visibility = Visibility.Visible;
         }
@@ -597,7 +597,7 @@ public partial class MainWindow : Window
 
     private void AppendLog(string line)
     {
-        string stamped = $"[{DateTime.Now:HH:mm:ss}] {line}";
+        string stamped = $"[{DateTime.Now:HH:mm:ss}] {Ui.LogText(line)}";
         Dispatcher.BeginInvoke(() =>
         {
             LogTextBox.AppendText(stamped + Environment.NewLine);
@@ -663,7 +663,7 @@ public partial class MainWindow : Window
         _lastSyncedClipboardText = text;
         if (_imeBridge.SendSetClipboard(text) && !fromInitialConnect)
         {
-            SetStatus($"已同步 Windows 剪貼簿至 Android ({text.Length} 字元)");
+            SetStatus(Ui.Text($"已同步 Windows 剪貼簿至 Android ({text.Length} 字元)", $"Synced the Windows clipboard to Android ({text.Length} characters)"));
         }
     }
 
@@ -676,7 +676,7 @@ public partial class MainWindow : Window
         _suppressHostClipboardUntilTick = Environment.TickCount64 + 1000;
         if (await TryWriteHostClipboardTextAsync(text))
         {
-            SetStatus($"已從 Android 複製文字 ({text.Length} 字元) 至 Windows 剪貼簿");
+            SetStatus(Ui.Text($"已從 Android 複製文字 ({text.Length} 字元) 至 Windows 剪貼簿", $"Synced the Android clipboard to Windows ({text.Length} characters)"));
         }
     }
 
@@ -691,11 +691,11 @@ public partial class MainWindow : Window
             _imeBridge.SendSetClipboard(clip);
             if (_imeBridge.SendCommitText(clip))
             {
-                SetStatus($"已貼上文字 ({clip.Length} 字元) 至 Android");
+                SetStatus(Ui.Text($"已貼上文字 ({clip.Length} 字元) 至 Android", $"Pasted text into Android ({clip.Length} characters)"));
             }
             else
             {
-                SetStatus("HostImeBridge 尚未連線，請確認 Android 已開機完成");
+                SetStatus(Ui.Text("輸入法通道尚未連線，請等待開機完成", "IME bridge not connected. Wait for Android to boot."));
             }
         }
         catch { }
@@ -712,13 +712,19 @@ public partial class MainWindow : Window
         var next = dlg.ResultSettings;
         bool needRestart = next.RequiresRestartComparedTo(_settings);
         bool dpiChanged = next.Dpi != _settings.Dpi;
+        if (needRestart && !ConfirmRestart(settingsChange: true)) return;
 
+        bool languageChanged = next.Language != _settings.Language;
+        next.Save(_rootDir);
         _settings = next;
-        _settings.Save(_rootDir);
+        if (languageChanged)
+        {
+            Ui.SetLanguage(_settings.Language);
+            CtlBadge.Text = _ctlBridge.IsConnected ? Ui.Text("CTL：就緒", "CTL: Ready") : Ui.Text("CTL：等待", "CTL: Waiting");
+            ImeBadge.Text = _imeBridge.IsConnected ? Ui.Text("IME：就緒", "IME: Ready") : Ui.Text("IME：等待", "IME: Waiting");
+            SetStatus(Ui.Text("語言已變更", "Language updated"));
+        }
         _vmm.UpdateSettings(_settings);
-        _rotation = 0;
-        _virtualAccelDeg = 0;
-        DisplayHost.SetGuestRotation(0);
         UpdateResAndGpuBadges();
 
         if (!needRestart)
@@ -726,25 +732,41 @@ public partial class MainWindow : Window
             if (dpiChanged)
             {
                 bool ok = await _ctlBridge.SetDpiAsync(_settings.Dpi);
-                AppendLog($"已即時套用 DPI = {_settings.Dpi} (ok={ok})");
-                SetStatus(ok ? $"DPI 已即時更新為 {_settings.Dpi}" : "DPI 已儲存，將於開機連線後套用");
+                AppendLog($"Live DPI update to {_settings.Dpi}: success={ok}");
+                SetStatus(ok ? Ui.Text($"DPI 已更新為 {_settings.Dpi}", $"DPI updated to {_settings.Dpi}")
+                    : Ui.Text("DPI 已儲存，將於開機連線後套用", "DPI saved and will apply when Android reconnects"));
             }
             DisplayHost.FocusGuestWindow();
             return;
         }
 
-        // Apply new Resolution / FPS Limit / VSync / GPU / CPU / RAM via fast ~7s VM restart
+        _rotation = 0;
+        _virtualAccelDeg = 0;
+        DisplayHost.SetGuestRotation(0);
         _initialFocusApplied = false;
         _detectedGpuName = string.Empty;
         AdjustWindowForDimensions(_settings.Width, _settings.Height);
-        string fpsDesc = _settings.FpsLimit == 0 ? "無上限" : $"{_settings.FpsLimit} FPS";
+        string fpsDesc = _settings.FpsLimit == 0 ? Ui.Text("無上限", "Unlimited") : $"{_settings.FpsLimit} FPS";
         string vsDesc = _settings.VSync ? "VSync ON" : "VSync OFF";
-        string gpuDesc = string.IsNullOrWhiteSpace(_settings.GpuDevice) ? "自動 GPU" : _settings.GpuDevice;
-        LoadingTitle.Text = "正在套用新設定並重新啟動 Android 14...";
+        string gpuDesc = string.IsNullOrWhiteSpace(_settings.GpuDevice) ? Ui.Text("自動 GPU", "Auto GPU") : _settings.GpuDevice;
+        LoadingTitle.Text = Ui.Text("正在套用設定並重新啟動 Android…", "Applying settings and restarting Android…");
         LoadingSub.Text = $"{gpuDesc} · {_settings.Width}×{_settings.Height} / {_settings.Dpi} DPI / {fpsDesc} / {vsDesc}";
         LoadingOverlay.Visibility = Visibility.Visible;
         UpdateDisplayHostVisibility();
-        await _vmm.RestartAsync(_ctlBridge);
+        await RestartVmAsync();
+    }
+
+    private async Task RestartVmAsync()
+    {
+        _taskBusy = true;
+        try { await _vmm.RestartAsync(_ctlBridge); }
+        catch (Exception ex)
+        {
+            AppendLog($"Android restart failed: {ex.Message}");
+            LoadingTitle.Text = Ui.Text("Android 重新啟動失敗", "Android restart failed");
+            LoadingSub.Text = ex.Message;
+        }
+        finally { _taskBusy = false; }
     }
 
     // ---- Right-Side Toolbar & Bidirectional Virtual Accelerometer Rotation ----
@@ -789,9 +811,9 @@ public partial class MainWindow : Window
             return;
 
         _virtualAccelDeg = desiredDeg;
-        string orientLabel = wantLandscape ? "橫向" : "直向";
-        AppendLog($"偵測視窗轉為{orientLabel} ({(int)vw}×{(int)vh}) → 傳送虛擬加速度計 ({desiredDeg}°) 至 VM");
-        SetStatus($"偵測視窗轉為{orientLabel} → 已發送虛擬加速度計 ({desiredDeg}°)");
+        string orientLabel = wantLandscape ? Ui.Text("橫向", "landscape") : Ui.Text("直向", "portrait");
+        AppendLog($"Window resized to {(int)vw}x{(int)vh}; sent virtual accelerometer angle {desiredDeg}°");
+        SetStatus(Ui.Text($"偵測到視窗轉為{orientLabel} ({desiredDeg}°)", $"Window rotated to {orientLabel} ({desiredDeg}°)"));
         await _ctlBridge.SetAccelerometerRotationAsync(desiredDeg);
     }
 
@@ -801,20 +823,20 @@ public partial class MainWindow : Window
         int targetRot = ((_rotation % 2) == 0) ? 1 : 0;
         int targetDeg = targetRot * 90;
         bool targetLandscape = ((targetRot % 2) == 1) ? !IsVmNativeLandscape : IsVmNativeLandscape;
-        string orientLabel = targetLandscape ? "橫向" : "直向";
+        string orientLabel = targetLandscape ? Ui.Text("橫向", "landscape") : Ui.Text("直向", "portrait");
 
         _virtualAccelDeg = targetDeg;
         int rotBefore = _rotation;
-        SetStatus($"正在透過虛擬加速度計旋轉為{orientLabel} ({targetDeg}°)...");
+        SetStatus(Ui.Text($"正在旋轉為{orientLabel} ({targetDeg}°)…", $"Rotating to {orientLabel} ({targetDeg}°)…"));
 
         bool ok = await _ctlBridge.SetAccelerometerRotationAsync(targetDeg);
         if (!ok)
         {
-            SetStatus("虛擬加速度計尚未連線，請等待 Android 開機完成");
+            SetStatus(Ui.Text("虛擬加速度計尚未連線，請等待開機完成", "Accelerometer not connected. Wait for Android to boot."));
         }
         else
         {
-            AppendLog($"使用者按下旋轉按鈕 → 傳送虛擬加速度計 ({targetDeg}° / {orientLabel}) 至 VM");
+            AppendLog($"Rotate button sent virtual accelerometer angle {targetDeg}°");
             _ = Task.Run(async () =>
             {
                 await Task.Delay(1600);
@@ -822,7 +844,7 @@ public partial class MainWindow : Window
                 {
                     if (_virtualAccelDeg == targetDeg && _rotation == rotBefore && (_rotation % 2) != targetRot)
                     {
-                        SetStatus($"虛擬加速度計已設為 {targetDeg}°（目前前景 App 鎖定方向）");
+                        SetStatus(Ui.Text($"加速度計已設為 {targetDeg}°（目前應用程式鎖定方向）", $"Accelerometer set to {targetDeg}° (current app locks orientation)"));
                     }
                 });
             });
@@ -869,9 +891,9 @@ public partial class MainWindow : Window
 
         if (changed)
         {
-            string orient = guestIsLandscape ? "橫向" : "直向";
-            AppendLog($"偵測到 VM 已轉向：{orient} ({_rotation * 90}°, {w}×{h}) → 自動同步視窗與 GPU 畫面");
-            SetStatus($"VM 已自動切換為{orient} ({_rotation * 90}°)");
+            string orient = guestIsLandscape ? Ui.Text("橫向", "landscape") : Ui.Text("直向", "portrait");
+            AppendLog($"Synced window to guest orientation ({_rotation * 90}°, {w}x{h})");
+            SetStatus(Ui.Text($"VM 已切換為{orient} ({_rotation * 90}°)", $"VM switched to {orient} ({_rotation * 90}°)"));
         }
     }
 
@@ -973,10 +995,13 @@ public partial class MainWindow : Window
             var (ok, actualOn, msg) = await _ctlBridge.SetAdbEnabledAsync(wantOn);
             BtnAdbToggle.IsChecked = actualOn;
             AppendLog(msg);
-            SetStatus(msg);
+            string status = ok
+                ? (actualOn ? Ui.Text("ADB 已開啟", "ADB enabled") : Ui.Text("ADB 已關閉", "ADB disabled"))
+                : Ui.Text("無法切換 ADB，請查看日誌。", "Could not toggle ADB. See logs.");
+            SetStatus(status);
             if (!ok)
             {
-                MessageBox.Show(this, msg, "ADB 開關", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, status, Ui.Text("ADB 開關", "ADB toggle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
         finally
@@ -997,10 +1022,10 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "選擇要安裝的 Android 套件 (.apk / .xapk / .apks / .apkm / .zip)",
-            Filter = "Android 套件 (*.apk;*.xapk;*.apks;*.apkm;*.zip)|*.apk;*.xapk;*.apks;*.apkm;*.zip|" +
-                     "應用程式 (*.apk;*.xapk;*.apks;*.apkm)|*.apk;*.xapk;*.apks;*.apkm|" +
-                     "系統 ZIP 套件 (*.zip)|*.zip|所有檔案 (*.*)|*.*",
+            Title = Ui.Text("選擇 Android 套件", "Select Android packages"),
+            Filter = $"{Ui.Text("Android 套件", "Android packages")}|*.apk;*.xapk;*.apks;*.apkm;*.zip|" +
+                     $"{Ui.Text("應用程式", "Applications")}|*.apk;*.xapk;*.apks;*.apkm|" +
+                     $"{Ui.Text("系統 ZIP 套件", "System ZIP packages")}|*.zip|{Ui.Text("所有檔案", "All files")}|*.*",
             Multiselect = true,
         };
         if (dlg.ShowDialog(this) == true && dlg.FileNames.Length > 0)
@@ -1052,19 +1077,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool ConfirmRestart(bool settingsChange = false) => MessageBox.Show(this,
+        settingsChange
+            ? Ui.Text("變更需要重新啟動 Android。要儲存設定並重啟嗎？", "These changes require a restart. Save settings and restart Android now?")
+            : Ui.Text("要重新啟動 Android 嗎？", "Restart Android now?"),
+        Ui.Text("確認重新啟動", "Confirm restart"), MessageBoxButton.YesNo,
+        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
     private async void BtnReboot_Click(object sender, RoutedEventArgs e)
     {
-        if (_taskBusy) return;
+        if (_taskBusy || !ConfirmRestart()) return;
         _initialFocusApplied = false;
         _rotation = 0;
         _virtualAccelDeg = 0;
         DisplayHost.SetGuestRotation(0);
         UpdateResAndGpuBadges();
         AdjustWindowForDimensions(_settings.Width, _settings.Height);
-        LoadingTitle.Text = "正在重新啟動 Cuttlefish Android 14...";
+        LoadingTitle.Text = Ui.Text("正在重新啟動 Android…", "Restarting Android…");
         LoadingOverlay.Visibility = Visibility.Visible;
         UpdateDisplayHostVisibility();
-        await _vmm.RestartAsync(_ctlBridge);
+        await RestartVmAsync();
     }
 
     // ---- Drag & Drop (.apk / .xapk / .apks / .apkm / .zip) ----
@@ -1111,8 +1143,8 @@ public partial class MainWindow : Window
         TaskOverlay.Visibility = Visibility.Visible;
         UpdateDisplayHostVisibility();
         string ext = Path.GetExtension(bundlePath).TrimStart('.').ToUpperInvariant();
-        TaskTitle.Text = $"正在安裝 {ext}：{Path.GetFileName(bundlePath)}";
-        TaskDetail.Text = "解壓並上傳 Split APK...";
+        TaskTitle.Text = Ui.Text($"正在安裝 {ext}：{Path.GetFileName(bundlePath)}", $"Installing {ext}: {Path.GetFileName(bundlePath)}");
+        TaskDetail.Text = Ui.Text("正在解壓並上傳 Split APK…", "Extracting and uploading split APKs…");
         TaskProgress.IsIndeterminate = false;
         TaskProgress.Value = 0;
 
@@ -1132,10 +1164,10 @@ public partial class MainWindow : Window
                     if (prog >= 0.99) TaskProgress.IsIndeterminate = true;
                 }));
 
-            SetStatus(ok ? $"{ext} 安裝完成：{Path.GetFileName(bundlePath)}" : $"{ext} 安裝失敗（請查看日誌）");
+            SetStatus(ok ? Ui.Text($"{ext} 安裝完成", $"{ext} installed") : Ui.Text($"{ext} 安裝失敗（請查看日誌）", $"{ext} install failed (see logs)"));
             if (!ok)
             {
-                MessageBox.Show(this, $"{ext} 安裝失敗，請查看下方日誌輸出。", $"安裝 {ext}", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, Ui.Text($"{ext} 安裝失敗，請查看日誌。", $"{ext} install failed. See logs."), Ui.Text($"安裝 {ext}", $"Install {ext}"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         finally
@@ -1154,8 +1186,8 @@ public partial class MainWindow : Window
         LogDrawer.Visibility = Visibility.Visible;
         TaskOverlay.Visibility = Visibility.Visible;
         UpdateDisplayHostVisibility();
-        TaskTitle.Text = $"正在安裝 Split APK（共 {apkPaths.Count} 個）";
-        TaskDetail.Text = "上傳並安裝中...";
+        TaskTitle.Text = Ui.Text($"正在安裝 {apkPaths.Count} 個 Split APK", $"Installing {apkPaths.Count} split APKs");
+        TaskDetail.Text = Ui.Text("正在上傳並安裝…", "Uploading and installing…");
         TaskProgress.IsIndeterminate = false;
         TaskProgress.Value = 0;
 
@@ -1175,10 +1207,10 @@ public partial class MainWindow : Window
                     if (prog >= 0.99) TaskProgress.IsIndeterminate = true;
                 }));
 
-            SetStatus(ok ? $"Split APK 安裝完成（{apkPaths.Count} 個）" : "Split APK 安裝失敗（請查看日誌）");
+            SetStatus(ok ? Ui.Text("Split APK 安裝完成", "Split APKs installed") : Ui.Text("Split APK 安裝失敗（請查看日誌）", "Split APK install failed (see logs)"));
             if (!ok)
             {
-                MessageBox.Show(this, "Split APK 安裝失敗，請查看下方日誌輸出。", "安裝套件", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, Ui.Text("Split APK 安裝失敗，請查看日誌。", "Split APK install failed. See logs."), Ui.Text("安裝套件", "Install package"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         finally
@@ -1197,8 +1229,8 @@ public partial class MainWindow : Window
         LogDrawer.Visibility = Visibility.Visible;
         TaskOverlay.Visibility = Visibility.Visible;
         UpdateDisplayHostVisibility();
-        TaskTitle.Text = $"正在安裝 APK：{Path.GetFileName(apkPath)}";
-        TaskDetail.Text = "上傳並安裝中...";
+        TaskTitle.Text = Ui.Text($"正在安裝 APK：{Path.GetFileName(apkPath)}", $"Installing APK: {Path.GetFileName(apkPath)}");
+        TaskDetail.Text = Ui.Text("正在上傳並安裝…", "Uploading and installing…");
         TaskProgress.IsIndeterminate = false;
         TaskProgress.Value = 0;
 
@@ -1217,10 +1249,10 @@ public partial class MainWindow : Window
                     if (prog >= 1.0) TaskProgress.IsIndeterminate = true;
                 }));
 
-            SetStatus(ok ? $"APK 安裝完成：{Path.GetFileName(apkPath)}" : "APK 安裝失敗（請查看日誌）");
+            SetStatus(ok ? Ui.Text("APK 安裝完成", "APK installed") : Ui.Text("APK 安裝失敗（請查看日誌）", "APK install failed (see logs)"));
             if (!ok)
             {
-                MessageBox.Show(this, "APK 安裝失敗，請查看下方日誌輸出。", "安裝 APK", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, Ui.Text("APK 安裝失敗，請查看日誌。", "APK install failed. See logs."), Ui.Text("安裝 APK", "Install APK"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         finally
@@ -1236,18 +1268,20 @@ public partial class MainWindow : Window
         if (_taskBusy) return;
         var confirm = MessageBox.Show(
             this,
-            $"即將刷入系統 ZIP 套件：\n{Path.GetFileName(zipPath)}\n\n套用完成後 Android 14 VM 將會自動重新啟動。確定要繼續嗎？",
-            "刷入 ZIP 套件",
+            Ui.Text($"即將刷入系統 ZIP：\n{Path.GetFileName(zipPath)}\n\n完成後會重新啟動 Android。繼續嗎？",
+                $"Apply system ZIP:\n{Path.GetFileName(zipPath)}\n\nAndroid will restart after installation. Continue?"),
+            Ui.Text("刷入 ZIP 套件", "Apply system ZIP"),
             MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 
         _taskBusy = true;
         LogDrawer.Visibility = Visibility.Visible;
         TaskOverlay.Visibility = Visibility.Visible;
         UpdateDisplayHostVisibility();
-        TaskTitle.Text = $"正在刷入 ZIP：{Path.GetFileName(zipPath)}";
-        TaskDetail.Text = "準備上傳 ZIP...";
+        TaskTitle.Text = Ui.Text($"正在刷入 ZIP：{Path.GetFileName(zipPath)}", $"Applying ZIP: {Path.GetFileName(zipPath)}");
+        TaskDetail.Text = Ui.Text("準備上傳 ZIP…", "Preparing ZIP upload…");
         TaskProgress.IsIndeterminate = false;
         TaskProgress.Value = 0;
 
@@ -1268,16 +1302,16 @@ public partial class MainWindow : Window
 
             if (ok)
             {
-                TaskTitle.Text = "ZIP 安裝完成，正在自動重新啟動 Android...";
+                TaskTitle.Text = Ui.Text("ZIP 安裝完成，正在重新啟動 Android…", "ZIP installed. Restarting Android…");
                 TaskProgress.IsIndeterminate = true;
                 await _vmm.RestartAsync(_ctlBridge);
                 await Task.Delay(1500);
-                LoadingTitle.Text = "ZIP 已套用，正在重新啟動 Android 14...";
+                LoadingTitle.Text = Ui.Text("ZIP 已套用，正在重新啟動 Android…", "ZIP applied. Restarting Android…");
                 LoadingOverlay.Visibility = Visibility.Visible;
             }
             else
             {
-                MessageBox.Show(this, "ZIP 刷入失敗，請查看下方日誌輸出。", "安裝 ZIP", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, Ui.Text("ZIP 刷入失敗，請查看日誌。", "ZIP installation failed. See logs."), Ui.Text("安裝 ZIP", "Apply ZIP"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         finally

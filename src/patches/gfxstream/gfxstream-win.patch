@@ -1017,7 +1017,7 @@ index f1a7b4a..d0dbcab 100644
                                 .waitSemaphoreCount = 1,
                                 .pWaitSemaphores = &imageReadySem,
 diff --git a/host/vulkan/emulated_textures/compressed_image_info.cpp b/host/vulkan/emulated_textures/compressed_image_info.cpp
-index 8c09316..a9511d5 100644
+index 8c093161492f21623df88bd258ffa038f057f2cd..1c20c9a890f2a23e361e9b35c8e4571e86843e5a 100644
 --- a/host/vulkan/emulated_textures/compressed_image_info.cpp
 +++ b/host/vulkan/emulated_textures/compressed_image_info.cpp
 @@ -173,6 +173,11 @@ bool imageWillBecomeReadable(const VkImageMemoryBarrier& barrier) {
@@ -1221,7 +1221,7 @@ index 8c09316..a9511d5 100644
  }
  
  bool CompressedImageInfo::decompressIfNeeded(VulkanDispatch* vk, VkCommandBuffer commandBuffer,
-@@ -507,6 +658,7 @@ bool CompressedImageInfo::decompressIfNeeded(VulkanDispatch* vk, VkCommandBuffer
+@@ -507,21 +658,30 @@ bool CompressedImageInfo::decompressIfNeeded(VulkanDispatch* vk, VkCommandBuffer
      vk->vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, dstStageMask, 0,
                               0, nullptr, 0, nullptr, imageBarriers.size(), imageBarriers.data());
  
@@ -1229,7 +1229,35 @@ index 8c09316..a9511d5 100644
      return true;
  }
  
-@@ -534,7 +686,13 @@ VkResult CompressedImageInfo::bindCompressedMipmapsMemory(VulkanDispatch* vk, Vk
+-void CompressedImageInfo::decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++bool CompressedImageInfo::decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                           size_t astcDataSize, VkImage dstImage,
+                                           VkImageLayout dstImageLayout, uint32_t regionCount,
+                                           const VkBufferImageCopy* pRegions,
+                                           const VkDecoderContext& context) {
+-    mAstcTexture->on_vkCmdCopyBufferToImage(commandBuffer, srcAstcData, astcDataSize, dstImage,
+-                                            dstImageLayout, regionCount, pRegions, context);
++    if (mAstcTexture == nullptr) {
++        return false;
++    }
++    return mAstcTexture->on_vkCmdCopyBufferToImage(commandBuffer, srcAstcData, astcDataSize,
++                                                   dstImage, dstImageLayout, regionCount, pRegions,
++                                                   context);
+ }
+ 
+-void CompressedImageInfo::decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
++bool CompressedImageInfo::decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
+                          const VkCopyBufferToImageInfo2* pCopyBufferToImageInfo, const VkDecoderContext& context) {
+-    mAstcTexture->on_vkCmdCopyBufferToImage2(commandBuffer, srcAstcData, astcDataSize, pCopyBufferToImageInfo, context);
++    if (mAstcTexture == nullptr) {
++        return false;
++    }
++    return mAstcTexture->on_vkCmdCopyBufferToImage2(commandBuffer, srcAstcData, astcDataSize,
++                                                    pCopyBufferToImageInfo, context);
+ }
+ 
+ VkMemoryRequirements CompressedImageInfo::getMemoryRequirements() const {
+@@ -534,7 +694,13 @@ VkResult CompressedImageInfo::bindCompressedMipmapsMemory(VulkanDispatch* vk, Vk
      for (size_t i = 0; i < mCompressedMipmaps.size(); i++) {
          VkResult res = vk->vkBindImageMemory(mDevice, mCompressedMipmaps[i], memory,
                                               memoryOffset + mMipmapOffsets[i]);
@@ -1244,7 +1272,7 @@ index 8c09316..a9511d5 100644
      }
      return result;
  }
-@@ -544,8 +702,10 @@ VkBufferImageCopy CompressedImageInfo::getBufferImageCopy(
+@@ -544,8 +710,10 @@ VkBufferImageCopy CompressedImageInfo::getBufferImageCopy(
      VkBufferImageCopy region = origRegion;
      uint32_t mipLevel = region.imageSubresource.mipLevel;
      region.imageSubresource.mipLevel = 0;
@@ -1257,7 +1285,7 @@ index 8c09316..a9511d5 100644
      region.imageOffset.x /= mBlock.width;
      region.imageOffset.y /= mBlock.height;
      region.imageExtent = compressedMipmapPortion(region.imageExtent, mipLevel);
-@@ -557,8 +717,10 @@ VkBufferImageCopy2 CompressedImageInfo::getBufferImageCopy(
+@@ -557,8 +725,10 @@ VkBufferImageCopy2 CompressedImageInfo::getBufferImageCopy(
      VkBufferImageCopy2 region = origRegion;
      uint32_t mipLevel = region.imageSubresource.mipLevel;
      region.imageSubresource.mipLevel = 0;
@@ -1270,7 +1298,7 @@ index 8c09316..a9511d5 100644
      region.imageOffset.x /= mBlock.width;
      region.imageOffset.y /= mBlock.height;
      region.imageExtent = compressedMipmapPortion(region.imageExtent, mipLevel);
-@@ -570,8 +732,10 @@ VkMemoryToImageCopy CompressedImageInfo::getMemoryToImageCopy(
+@@ -570,8 +740,10 @@ VkMemoryToImageCopy CompressedImageInfo::getMemoryToImageCopy(
      VkMemoryToImageCopy region = origRegion;
      uint32_t mipLevel = region.imageSubresource.mipLevel;
      region.imageSubresource.mipLevel = 0;
@@ -1283,7 +1311,7 @@ index 8c09316..a9511d5 100644
      region.imageOffset.x /= mBlock.width;
      region.imageOffset.y /= mBlock.height;
      region.imageExtent = compressedMipmapPortion(region.imageExtent, mipLevel);
-@@ -583,8 +747,10 @@ VkImageToMemoryCopy CompressedImageInfo::getImageToMemoryCopy(
+@@ -583,8 +755,10 @@ VkImageToMemoryCopy CompressedImageInfo::getImageToMemoryCopy(
      VkImageToMemoryCopy region = origRegion;
      uint32_t mipLevel = region.imageSubresource.mipLevel;
      region.imageSubresource.mipLevel = 0;
@@ -1296,7 +1324,7 @@ index 8c09316..a9511d5 100644
      region.imageOffset.x /= mBlock.width;
      region.imageOffset.y /= mBlock.height;
      region.imageExtent = compressedMipmapPortion(region.imageExtent, mipLevel);
-@@ -720,7 +886,13 @@ VkResult CompressedImageInfo::initializeDecompressionPipeline(VulkanDispatch* vk
+@@ -720,7 +894,13 @@ VkResult CompressedImageInfo::initializeDecompressionPipeline(VulkanDispatch* vk
          return VK_SUCCESS;
      }
  
@@ -1312,13 +1340,14 @@ index 8c09316..a9511d5 100644
          GFXSTREAM_ERROR("Failed to initialize GPU decompression pipeline");
          return VK_ERROR_INITIALIZATION_FAILED;
 diff --git a/host/vulkan/emulated_textures/compressed_image_info.h b/host/vulkan/emulated_textures/compressed_image_info.h
-index 9ad649c..7527cde 100644
+index 9ad649cea6d9e78ad9d9bfad307a94179affeda3..58542c0093386f4a465dfb162107b12bcc44399f 100644
 --- a/host/vulkan/emulated_textures/compressed_image_info.h
 +++ b/host/vulkan/emulated_textures/compressed_image_info.h
-@@ -90,6 +90,18 @@ class CompressedImageInfo {
+@@ -90,11 +90,23 @@ class CompressedImageInfo {
                              const VkImageMemoryBarrier& targetBarrier,
                              std::vector<VkImageMemoryBarrier>& outputBarriers);
  
+-    void decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
 +    // Tracks mip levels written via copy commands that have not yet been decompressed.
 +    void markMipsDirty(uint32_t baseMipLevel, uint32_t levelCount = 1);
 +    void clearMipsDirty(const VkImageSubresourceRange& range);
@@ -1331,9 +1360,15 @@ index 9ad649c..7527cde 100644
 +                                 VkPipelineStageFlags srcStageMask,
 +                                 VkPipelineStageFlags dstStageMask, VkImageLayout currentLayout);
 +
-     void decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
++    bool decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
                           VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount,
                           const VkBufferImageCopy* pRegions, const VkDecoderContext& context);
+ 
+-    void decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
++    bool decompressOnCpu(VkCommandBuffer commandBuffer, uint8_t* srcAstcData, size_t astcDataSize,
+                          const VkCopyBufferToImageInfo2* pCopyBufferToImageInfo, const VkDecoderContext& context);
+ 
+     VkMemoryRequirements getMemoryRequirements() const;
 @@ -121,6 +133,8 @@ class CompressedImageInfo {
      VkDevice device() const { return mDevice; }
      // The original compressed format of the image, as created by the guest.
@@ -1343,7 +1378,19 @@ index 9ad649c..7527cde 100644
      VkImage compressedMipmap(uint32_t level) const {
          if (level >= mCompressedMipmaps.size()) {
              return VK_NULL_HANDLE;
-@@ -222,6 +236,7 @@ class CompressedImageInfo {
+@@ -129,7 +143,10 @@ class CompressedImageInfo {
+     }
+     VkImage outputImage() { return mOutputImage; }
+     void setOutputImage(VkImage image) { mOutputImage = image; }
+-    bool canDecompressOnCpu() { return mAstcTexture != nullptr; }
++    bool canDecompressOnCpu() { return mAstcTexture != nullptr && mAstcTexture->usable(); }
++    void disableCpuDecodeBeforeFirstUpload() {
++        if (mAstcTexture && !mAstcTexture->anySuccessfulDecode()) mAstcTexture.reset();
++    }
+     bool successfullyDecompressedOnCpu() const {
+         return mAstcTexture && mAstcTexture->successfullyDecompressed();
+     }
+@@ -222,6 +239,7 @@ class CompressedImageInfo {
      std::vector<VkImageView> mCompressedMipmapsImageViews;
      std::vector<VkImageView> mOutputImageViews;
      bool mDecompPipelineInitialized = false;
@@ -1352,7 +1399,7 @@ index 9ad649c..7527cde 100644
  
  }  // namespace vk
 diff --git a/host/vulkan/emulated_textures/gpu_decompression_pipeline.cpp b/host/vulkan/emulated_textures/gpu_decompression_pipeline.cpp
-index 2a01ec8..ff6249b 100644
+index 2a01ec8f2b591333db6f77e36203b0d0353afb56..501cb9beeb7490d98470900e5016a35c6829407b 100644
 --- a/host/vulkan/emulated_textures/gpu_decompression_pipeline.cpp
 +++ b/host/vulkan/emulated_textures/gpu_decompression_pipeline.cpp
 @@ -14,6 +14,8 @@
@@ -1364,12 +1411,16 @@ index 2a01ec8..ff6249b 100644
  #include <vulkan/vk_enum_string_helper.h>
  
  #include "emulated_textures/shaders/decompression_shaders.h"
-@@ -28,7 +30,22 @@ namespace {
+@@ -28,7 +30,26 @@ namespace {
  // Which GPU decoder we use for ASTC textures.
  // Note: we currently only enable ASTC decompression for native vulkan apps, and we try CPU
  // decompression first, before falling back to GPU decompression.
 -static AstcDecoder activeAstcDecoder = AstcDecoder::NewRgb;
 +static AstcDecoder activeAstcDecoder = []() {
++    // CPU uploads write RGBA texels, never BC3 blocks.
++    if (const char* cpu = std::getenv("GFXSTREAM_ASTC_CPU_DECODE"); cpu && std::atoi(cpu) != 0) {
++        return AstcDecoder::NewRgb;
++    }
 +    if (const char* env = std::getenv("GFXSTREAM_ASTC_DECODER")) {
 +        if (std::strcmp(env, "old") == 0) return AstcDecoder::Old;
 +        if (std::strcmp(env, "bc3") == 0) return AstcDecoder::NewBc3;
@@ -1388,7 +1439,7 @@ index 2a01ec8..ff6249b 100644
  
  struct ShaderGroup {
      ShaderData shader1D;
-@@ -60,7 +77,7 @@ DECLARE_SHADER_GROUP(Etc2RGBA8);
+@@ -60,7 +81,7 @@ DECLARE_SHADER_GROUP(Etc2RGBA8);
  #undef DECLARE_SHADER_GROUP
  
  // Returns the group of shaders that can decompress a given format, or null if none is found.
@@ -1397,7 +1448,7 @@ index 2a01ec8..ff6249b 100644
      switch (format) {
          case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:
          case VK_FORMAT_ASTC_5x4_UNORM_BLOCK:
-@@ -90,7 +107,7 @@ const ShaderGroup* getShaderGroup(VkFormat format) {
+@@ -90,7 +111,7 @@ const ShaderGroup* getShaderGroup(VkFormat format) {
          case VK_FORMAT_ASTC_10x10_SRGB_BLOCK:
          case VK_FORMAT_ASTC_12x10_SRGB_BLOCK:
          case VK_FORMAT_ASTC_12x12_SRGB_BLOCK:
@@ -1406,7 +1457,7 @@ index 2a01ec8..ff6249b 100644
                  case AstcDecoder::Old:
                      return &kShaderAstc;
                  case AstcDecoder::NewRgb:
-@@ -126,8 +143,9 @@ const ShaderGroup* getShaderGroup(VkFormat format) {
+@@ -126,8 +147,9 @@ const ShaderGroup* getShaderGroup(VkFormat format) {
  }
  
  // Returns the shader that can decompress a given image format and type
@@ -1418,7 +1469,7 @@ index 2a01ec8..ff6249b 100644
      if (!group) return nullptr;
  
      switch (imageType) {
-@@ -230,10 +248,12 @@ struct AstcSpecConstants {
+@@ -230,10 +252,12 @@ struct AstcSpecConstants {
  // static
  std::unique_ptr<GpuDecompressionPipeline> GpuDecompressionPipeline::create(
      VulkanDispatch* vk, VkDevice device, VkFormat compressedFormat,
@@ -1435,7 +1486,7 @@ index 2a01ec8..ff6249b 100644
      if (!pipeline->initialize()) {
          return nullptr;
      }
-@@ -242,21 +262,26 @@ std::unique_ptr<GpuDecompressionPipeline> GpuDecompressionPipeline::create(
+@@ -242,21 +266,26 @@ std::unique_ptr<GpuDecompressionPipeline> GpuDecompressionPipeline::create(
  
  GpuDecompressionPipeline::GpuDecompressionPipeline(VulkanDispatch* vk, VkDevice device,
                                                     VkFormat compressedFormat, VkImageType imageType,
@@ -1466,7 +1517,7 @@ index 2a01ec8..ff6249b 100644
      if (!shaderData) {
          GFXSTREAM_WARNING("No decompression shader found for format %s and img type %s",
                            string_VkFormat(mCompressedFormat), string_VkImageType(mImageType));
-@@ -334,8 +359,8 @@ bool GpuDecompressionPipeline::initialize() {
+@@ -334,8 +363,8 @@ bool GpuDecompressionPipeline::initialize() {
                    .pSpecializationInfo = pSpecInfo},
          .layout = mPipelineLayout,
      };
@@ -1477,7 +1528,7 @@ index 2a01ec8..ff6249b 100644
      mVk->vkDestroyShaderModule(mDevice, shader, nullptr);
      if (result != VK_SUCCESS) {
          GFXSTREAM_WARNING("GPU decompression: error calling vkCreateComputePipelines: %d", result);
-@@ -361,14 +386,21 @@ GpuDecompressionPipelineManager::GpuDecompressionPipelineManager(VulkanDispatch*
+@@ -361,14 +390,21 @@ GpuDecompressionPipelineManager::GpuDecompressionPipelineManager(VulkanDispatch*
  
  GpuDecompressionPipeline* GpuDecompressionPipelineManager::get(VkFormat compressedFormat,
                                                                 VkImageType imageType) {
@@ -1501,7 +1552,7 @@ index 2a01ec8..ff6249b 100644
      };
  
      auto& pipeline = mPipelines[key];
-@@ -380,7 +412,8 @@ GpuDecompressionPipeline* GpuDecompressionPipelineManager::get(VkFormat compress
+@@ -380,7 +416,8 @@ GpuDecompressionPipeline* GpuDecompressionPipelineManager::get(VkFormat compress
          if (pipelineLayout == VK_NULL_HANDLE) return nullptr;
  
          pipeline = GpuDecompressionPipeline::create(mVk, mDevice, compressedFormat, imageType,
@@ -51148,7 +51199,7 @@ index efd2535..80ee43e 100644
                  if ((vkGetMemoryHostPointerPropertiesEXT_VkResult_return) == VK_ERROR_DEVICE_LOST)
                      m_state->on_DeviceLost();
 diff --git a/host/vulkan/vk_decoder_global_state.cpp b/host/vulkan/vk_decoder_global_state.cpp
-index 0558d2f..ee25dfd 100644
+index 0558d2fd20e305c90605bce2a9403aa6bdadab17..2bf782f213c984998629d6b4c396eee9e90445a9 100644
 --- a/host/vulkan/vk_decoder_global_state.cpp
 +++ b/host/vulkan/vk_decoder_global_state.cpp
 @@ -75,6 +75,20 @@
@@ -53317,23 +53368,23 @@ index 0558d2f..ee25dfd 100644
 +            cachedSpirvWords.assign(pCreateInfo->pCode, pCreateInfo->pCode + wordCount);
 +        }
 +#endif
++
++        {
++            std::lock_guard<std::mutex> lock(mMutex);
++
++            VALIDATE_NEW_HANDLE_INFO_ENTRY(mShaderModuleInfo, rawCreatedMod);
++            auto& shaderModuleInfo = mShaderModuleInfo[rawCreatedMod];
++            shaderModuleInfo.device = device;
  
 -        VALIDATE_NEW_HANDLE_INFO_ENTRY(mShaderModuleInfo, *pShaderModule);
 -        auto& shaderModuleInfo = mShaderModuleInfo[*pShaderModule];
 -        shaderModuleInfo.device = device;
-+        {
-+            std::lock_guard<std::mutex> lock(mMutex);
- 
--        shaderModuleInfo.boxed = new_boxed_non_dispatchable_VkShaderModule(*pShaderModule);
--        *pShaderModule = shaderModuleInfo.boxed.value();
-+            VALIDATE_NEW_HANDLE_INFO_ENTRY(mShaderModuleInfo, rawCreatedMod);
-+            auto& shaderModuleInfo = mShaderModuleInfo[rawCreatedMod];
-+            shaderModuleInfo.device = device;
-+
 +            shaderModuleInfo.boxed = new_boxed_non_dispatchable_VkShaderModule(rawCreatedMod);
 +            *pShaderModule = shaderModuleInfo.boxed.value();
 +        }
-+
+ 
+-        shaderModuleInfo.boxed = new_boxed_non_dispatchable_VkShaderModule(*pShaderModule);
+-        *pShaderModule = shaderModuleInfo.boxed.value();
 +#ifdef _WIN32
 +        if (cacheableShader && psoCache && !cachedSpirvWords.empty()) {
 +            psoCache->publishLiveShader(rawCreatedMod, spirvHash, std::move(cachedSpirvWords));
@@ -53404,14 +53455,10 @@ index 0558d2f..ee25dfd 100644
          VkResult result =
              deviceDispatch->vkCreatePipelineCache(device, pCreateInfo, nullptr, pPipelineCache);
          if (result != VK_SUCCESS) {
-@@ -6754,7 +8595,108 @@ class VkDecoderGlobalState::Impl {
-         pipelineCacheInfo.boxed = new_boxed_non_dispatchable_VkPipelineCache(*pPipelineCache);
-         *pPipelineCache = pipelineCacheInfo.boxed.value();
+@@ -6757,6 +8598,107 @@ class VkDecoderGlobalState::Impl {
+         return result;
+     }
  
--        return result;
-+        return result;
-+    }
-+
 +    VkResult on_vkGetPipelineCacheData(gfxstream::base::BumpPool* pool, VkSnapshotApiCallHandle,
 +                                       Boxed<VkDevice> boxed_device, VkPipelineCache pipelineCache,
 +                                       size_t* pDataSize, void* pData) {
@@ -53511,9 +53558,11 @@ index 0558d2f..ee25dfd 100644
 +#endif
 +
 +        return deviceDispatch->vkGetPipelineCacheData(device, pipelineCache, pDataSize, pData);
-     }
- 
++    }
++
      void destroyPipelineCacheWithExclusiveInfo(VkDevice device, VulkanDispatch* deviceDispatch,
+                                                VkPipelineCache pipelineCache,
+                                                PipelineCacheInfo& pipelineCacheInfo) {
 @@ -6849,25 +8791,53 @@ class VkDecoderGlobalState::Impl {
          auto device = unbox_VkDevice(boxed_device);
          auto deviceDispatch = dispatch_VkDevice(boxed_device);
@@ -53702,42 +53751,176 @@ index 0558d2f..ee25dfd 100644
  #ifdef __ANDROID__
          if (auto* dedicatedReqs =
                  vk_find_struct<VkMemoryDedicatedRequirements>(pMemoryRequirements)) {
-@@ -7811,6 +9841,10 @@ class VkDecoderGlobalState::Impl {
+@@ -7778,6 +9808,29 @@ class VkDecoderGlobalState::Impl {
+             &pMemoryRequirements->memoryRequirements);
+     }
+ 
++    uint8_t* getAstcCpuSourceLocked(const BufferInfo& bufferInfo, size_t* outSize) REQUIRES(mMutex) {
++        const MemoryInfo* memoryInfo = gfxstream::base::find(mMemoryInfo, bufferInfo.memory);
++        if (!memoryInfo) {
++            GFXSTREAM_WARNING("ASTC CPU decompression: couldn't find mapped memory info");
++            return nullptr;
++        }
++        if (!memoryInfo->ptr) {
++            GFXSTREAM_WARNING("ASTC CPU decompression: VkBuffer memory isn't host-visible");
++            return nullptr;
++        }
++        if (bufferInfo.memoryOffset > memoryInfo->size ||
++            bufferInfo.size > memoryInfo->size - bufferInfo.memoryOffset) {
++            GFXSTREAM_WARNING(
++                "ASTC CPU decompression: buffer range [offset %llu, size %llu] out of bounds of "
++                "mapped memory size %llu.",
++                (unsigned long long)bufferInfo.memoryOffset, (unsigned long long)bufferInfo.size,
++                (unsigned long long)memoryInfo->size);
++            return nullptr;
++        }
++        *outSize = static_cast<size_t>(bufferInfo.size);
++        return static_cast<uint8_t*>(memoryInfo->ptr) + bufferInfo.memoryOffset;
++    }
++
+     void on_vkCmdCopyBufferToImage(gfxstream::base::BumpPool* pool, VkSnapshotApiCallHandle,
+                                    Boxed<VkCommandBuffer> boxed_commandBuffer, VkBuffer srcBuffer,
+                                    VkImage dstImage, VkImageLayout dstImageLayout,
+@@ -7804,6 +9857,15 @@ class VkDecoderGlobalState::Impl {
+         }
+         CompressedImageInfo& cmpInfo = *imageInfo->compressInfo;
+ 
++        if (cmpInfo.canDecompressOnCpu()) {
++            size_t astcSize = 0;
++            if (auto* astcData = getAstcCpuSourceLocked(*bufferInfo, &astcSize)) {
++                if (cmpInfo.decompressOnCpu(commandBuffer, astcData, astcSize,
++                                            dstImage, dstImageLayout, regionCount, pRegions, context)) return;
++            }
++            cmpInfo.disableCpuDecodeBeforeFirstUpload();
++        }
++
+         for (uint32_t r = 0; r < regionCount; r++) {
+             uint32_t mipLevel = pRegions[r].imageSubresource.mipLevel;
+             VkImage mipImage = cmpInfo.compressedMipmap(mipLevel);
+@@ -7811,33 +9873,10 @@ class VkDecoderGlobalState::Impl {
              VkBufferImageCopy region = cmpInfo.getBufferImageCopy(pRegions[r]);
              vk->vkCmdCopyBufferToImage(commandBuffer, srcBuffer, mipImage,
                                         dstImageLayout, 1, &region);
+-        }
+-
+-        if (cmpInfo.canDecompressOnCpu()) {
+-            // Get a pointer to the compressed image memory
+-            const MemoryInfo* memoryInfo = gfxstream::base::find(mMemoryInfo, bufferInfo->memory);
+-            if (!memoryInfo) {
+-                GFXSTREAM_WARNING("ASTC CPU decompression: couldn't find mapped memory info");
+-                return;
+-            }
+-            if (!memoryInfo->ptr) {
+-                GFXSTREAM_WARNING("ASTC CPU decompression: VkBuffer memory isn't host-visible");
+-                return;
 +            if (!cmpInfo.canDecompressOnCpu()) {
 +                cmpInfo.markMipsDirty(mipLevel, 1);
 +                cmdBufferInfo->dirtyCompressedImages[dstImage] = dstImageLayout;
-+            }
+             }
+-            // memoryOffset and the buffer size are guest-controlled; make sure the buffer's range
+-            // actually lies within the mapped allocation before the CPU decompressor reads from it.
+-            if (bufferInfo->memoryOffset > memoryInfo->size ||
+-                bufferInfo->size > memoryInfo->size - bufferInfo->memoryOffset) {
+-                GFXSTREAM_WARNING(
+-                    "ASTC CPU decompression: buffer range [offset %llu, size %llu] out of bounds of "
+-                    "mapped memory size %llu.",
+-                    (unsigned long long)bufferInfo->memoryOffset,
+-                    (unsigned long long)bufferInfo->size, (unsigned long long)memoryInfo->size);
+-                return;
+-            }
+-            uint8_t* astcData = (uint8_t*)(memoryInfo->ptr) + bufferInfo->memoryOffset;
+-            cmpInfo.decompressOnCpu(commandBuffer, astcData, bufferInfo->size, dstImage,
+-                                    dstImageLayout, regionCount, pRegions, context);
          }
+     }
  
-         if (cmpInfo.canDecompressOnCpu()) {
-@@ -7880,6 +9914,11 @@ class VkDecoderGlobalState::Impl {
+@@ -7870,6 +9909,15 @@ class VkDecoderGlobalState::Impl {
+         }
+         CompressedImageInfo& cmpInfo = *imageInfo->compressInfo;
+ 
++        if (cmpInfo.canDecompressOnCpu()) {
++            size_t astcSize = 0;
++            if (auto* astcData = getAstcCpuSourceLocked(*bufferInfo, &astcSize)) {
++                if (cmpInfo.decompressOnCpu(commandBuffer, astcData, astcSize,
++                                            pCopyBufferToImageInfo, context)) return;
++            }
++            cmpInfo.disableCpuDecodeBeforeFirstUpload();
++        }
++
+         for (uint32_t r = 0; r < pCopyBufferToImageInfo->regionCount; r++) {
+             VkCopyBufferToImageInfo2 inf = *pCopyBufferToImageInfo;
+             uint32_t mipLevel = pCopyBufferToImageInfo->pRegions[r].imageSubresource.mipLevel;
+@@ -7880,22 +9928,11 @@ class VkDecoderGlobalState::Impl {
              inf.pRegions = &region;
  
              vk->vkCmdCopyBufferToImage2(commandBuffer, &inf);
+-        }
+-
+-        if (cmpInfo.canDecompressOnCpu()) {
+-            // Get a pointer to the compressed image memory
+-            const MemoryInfo* memoryInfo = gfxstream::base::find(mMemoryInfo, bufferInfo->memory);
+-            if (!memoryInfo) {
+-                GFXSTREAM_WARNING("ASTC CPU decompression: couldn't find mapped memory info");
+-                return;
+-            }
+-            if (!memoryInfo->ptr) {
+-                GFXSTREAM_WARNING("ASTC CPU decompression: VkBuffer memory isn't host-visible");
+-                return;
 +            if (!cmpInfo.canDecompressOnCpu()) {
 +                cmpInfo.markMipsDirty(mipLevel, 1);
 +                cmdBufferInfo->dirtyCompressedImages[pCopyBufferToImageInfo->dstImage] =
 +                    pCopyBufferToImageInfo->dstImageLayout;
-+            }
+             }
+-            uint8_t* astcData = (uint8_t*)(memoryInfo->ptr) + bufferInfo->memoryOffset;
+-
+-            cmpInfo.decompressOnCpu(commandBuffer, astcData, bufferInfo->size, pCopyBufferToImageInfo, context);
+         }
+     }
+ 
+@@ -7928,6 +9965,15 @@ class VkDecoderGlobalState::Impl {
          }
  
-         if (cmpInfo.canDecompressOnCpu()) {
-@@ -7938,6 +9977,11 @@ class VkDecoderGlobalState::Impl {
+         CompressedImageInfo& cmpInfo = *imageInfo->compressInfo;
++        if (cmpInfo.canDecompressOnCpu()) {
++            size_t astcSize = 0;
++            if (auto* astcData = getAstcCpuSourceLocked(*bufferInfo, &astcSize)) {
++                if (cmpInfo.decompressOnCpu(commandBuffer, astcData, astcSize,
++                                            pCopyBufferToImageInfo, context)) return;
++            }
++            cmpInfo.disableCpuDecodeBeforeFirstUpload();
++        }
++
+         for (uint32_t r = 0; r < pCopyBufferToImageInfo->regionCount; r++) {
+             VkCopyBufferToImageInfo2KHR inf = *pCopyBufferToImageInfo;
+             uint32_t mipLevel = pCopyBufferToImageInfo->pRegions[r].imageSubresource.mipLevel;
+@@ -7938,22 +9984,11 @@ class VkDecoderGlobalState::Impl {
              inf.pRegions = &region;
  
              vk->vkCmdCopyBufferToImage2KHR(commandBuffer, &inf);
+-        }
+-
+-        if (cmpInfo.canDecompressOnCpu()) {
+-            // Get a pointer to the compressed image memory
+-            const MemoryInfo* memoryInfo = gfxstream::base::find(mMemoryInfo, bufferInfo->memory);
+-            if (!memoryInfo) {
+-                GFXSTREAM_WARNING("ASTC CPU decompression: couldn't find mapped memory info");
+-                return;
+-            }
+-            if (!memoryInfo->ptr) {
+-                GFXSTREAM_WARNING("ASTC CPU decompression: VkBuffer memory isn't host-visible");
+-                return;
 +            if (!cmpInfo.canDecompressOnCpu()) {
 +                cmpInfo.markMipsDirty(mipLevel, 1);
 +                cmdBufferInfo->dirtyCompressedImages[pCopyBufferToImageInfo->dstImage] =
 +                    pCopyBufferToImageInfo->dstImageLayout;
-+            }
+             }
+-            uint8_t* astcData = (uint8_t*)(memoryInfo->ptr) + bufferInfo->memoryOffset;
+-
+-            cmpInfo.decompressOnCpu(commandBuffer, astcData, bufferInfo->size, pCopyBufferToImageInfo, context);
          }
+     }
  
-         if (cmpInfo.canDecompressOnCpu()) {
-@@ -8340,6 +10384,19 @@ class VkDecoderGlobalState::Impl {
+@@ -8340,6 +10375,19 @@ class VkDecoderGlobalState::Impl {
          }
  
          if (imageMemoryBarrierCount == 0) {
@@ -53757,7 +53940,16 @@ index 0558d2f..ee25dfd 100644
              vk->vkCmdPipelineBarrier(commandBuffer, srcStageMask, dstStageMask, dependencyFlags,
                                       memoryBarrierCount, pMemoryBarriers, bufferMemoryBarrierCount,
                                       pBufferMemoryBarriers, imageMemoryBarrierCount,
-@@ -8390,23 +10447,21 @@ class VkDecoderGlobalState::Impl {
+@@ -8381,7 +10429,7 @@ class VkDecoderGlobalState::Impl {
+             bool needGpuDecompression = false;
+             if (imageInfo && imageInfo->compressInfo) {
+                 needGpuDecompression =
+-                    !imageInfo->compressInfo->isAstc() || !deviceInfo->useAstcCpuDecompression;
++                    !imageInfo->compressInfo->canDecompressOnCpu();
+             }
+             // If the image doesn't need GPU decompression, nothing to do.
+             if (!needGpuDecompression) {
+@@ -8390,23 +10438,21 @@ class VkDecoderGlobalState::Impl {
              }
  
              // Otherwise, decompress the image, if we're going to read from it.
@@ -53793,7 +53985,16 @@ index 0558d2f..ee25dfd 100644
          }
  
          // Apply the remaining barriers
-@@ -8561,26 +10616,36 @@ class VkDecoderGlobalState::Impl {
+@@ -8552,7 +10598,7 @@ class VkDecoderGlobalState::Impl {
+             bool needGpuDecompression = false;
+             if (imageInfo && imageInfo->compressInfo) {
+                 needGpuDecompression =
+-                    !imageInfo->compressInfo->isAstc() || !deviceInfo->useAstcCpuDecompression;
++                    !imageInfo->compressInfo->canDecompressOnCpu();
+             }
+             if (!needGpuDecompression) {
+                 imageBarriers.push_back(srcBarrier);
+@@ -8561,26 +10607,36 @@ class VkDecoderGlobalState::Impl {
  
              const VkImageMemoryBarrier legacyBarrier = toLegacyImageMemoryBarrier(srcBarrier);
              std::vector<VkImageMemoryBarrier> legacyOutputBarriers;
@@ -53840,7 +54041,16 @@ index 0558d2f..ee25dfd 100644
          }
  
          VkDependencyInfo dependencyInfo = *pDependencyInfo;
-@@ -8683,16 +10748,8 @@ class VkDecoderGlobalState::Impl {
+@@ -8653,7 +10709,7 @@ class VkDecoderGlobalState::Impl {
+             bool needGpuDecompression = false;
+             if (imageInfo && imageInfo->compressInfo) {
+                 needGpuDecompression =
+-                    !imageInfo->compressInfo->isAstc() || !deviceInfo->useAstcCpuDecompression;
++                    !imageInfo->compressInfo->canDecompressOnCpu();
+             }
+             if (!needGpuDecompression) {
+                 waitImageBarriers.push_back(srcBarrier);
+@@ -8683,16 +10739,8 @@ class VkDecoderGlobalState::Impl {
                  vk, commandBuffer, srcStageMask, dstStageMask, srcBarrier, unusedBarriers);
          }
  
@@ -53859,7 +54069,7 @@ index 0558d2f..ee25dfd 100644
          }
      }
  
-@@ -8749,12 +10806,80 @@ class VkDecoderGlobalState::Impl {
+@@ -8749,12 +10797,80 @@ class VkDecoderGlobalState::Impl {
                                              pDependencyInfos[i].pImageMemoryBarriers);
          }
  
@@ -53902,7 +54112,7 @@ index 0558d2f..ee25dfd 100644
 +                bool needGpuDecompression = false;
 +                if (imageInfo && imageInfo->compressInfo) {
 +                    needGpuDecompression =
-+                        !imageInfo->compressInfo->isAstc() || !deviceInfo->useAstcCpuDecompression;
++                        !imageInfo->compressInfo->canDecompressOnCpu();
 +                }
 +                if (!needGpuDecompression) {
 +                    waitImgBarriers[e].push_back(srcBarrier);
@@ -53946,7 +54156,7 @@ index 0558d2f..ee25dfd 100644
          }
      }
  
-@@ -8975,14 +11100,111 @@ class VkDecoderGlobalState::Impl {
+@@ -8975,14 +11091,111 @@ class VkDecoderGlobalState::Impl {
          VkMemoryAllocationPlan plan;
          VkResult planResult = mMemoryAllocationHelper.selectStrategy(allocInputs, &plan);
          if (planResult != VK_SUCCESS) {
@@ -54058,7 +54268,7 @@ index 0558d2f..ee25dfd 100644
              return execResult;
          }
  
-@@ -8990,7 +11212,13 @@ class VkDecoderGlobalState::Impl {
+@@ -8990,7 +11203,13 @@ class VkDecoderGlobalState::Impl {
              plan.WithVkMemoryAllocateInfo([&](const VkMemoryAllocateInfo& hostAllocInfo) {
                  return vk->vkAllocateMemory(device, &hostAllocInfo, nullptr, pMemory);
              });
@@ -54072,7 +54282,7 @@ index 0558d2f..ee25dfd 100644
              return result;
          }
  #if !defined(_WIN32)
-@@ -9019,8 +11247,27 @@ class VkDecoderGlobalState::Impl {
+@@ -9019,8 +11238,27 @@ class VkDecoderGlobalState::Impl {
          if (auto* shmem = std::get_if<SharedMemory>(&plan.backing)) {
              memoryInfo.sharedMemory.emplace(std::move(*shmem));
          } else if (auto* heapMem = std::get_if<gfxstream::base::HeapMemory>(&plan.backing)) {
@@ -54101,7 +54311,7 @@ index 0558d2f..ee25dfd 100644
  
          if (!plan.isHostVisible()) {
              memoryInfo.boxed = new_boxed_non_dispatchable_VkDeviceMemory(*pMemory);
-@@ -9072,6 +11319,13 @@ class VkDecoderGlobalState::Impl {
+@@ -9072,6 +11310,13 @@ class VkDecoderGlobalState::Impl {
          if (memoryInfo.needUnmap && memoryInfo.ptr) {
              deviceDispatch->vkUnmapMemory(device, memory);
          }
@@ -54115,7 +54325,7 @@ index 0558d2f..ee25dfd 100644
  
          deviceDispatch->vkFreeMemory(device, memory, nullptr);
      }
-@@ -9082,6 +11336,12 @@ class VkDecoderGlobalState::Impl {
+@@ -9082,6 +11327,12 @@ class VkDecoderGlobalState::Impl {
          if (memoryInfoIt == mMemoryInfo.end()) return;
          auto& memoryInfo = memoryInfoIt->second;
  
@@ -54128,7 +54338,7 @@ index 0558d2f..ee25dfd 100644
          destroyMemoryWithExclusiveInfo(device, deviceDispatch, memory, memoryInfo);
  
          mMemoryInfo.erase(memoryInfoIt);
-@@ -9481,6 +11741,7 @@ class VkDecoderGlobalState::Impl {
+@@ -9481,6 +11732,7 @@ class VkDecoderGlobalState::Impl {
          auto* deviceInfo = gfxstream::base::find(mDeviceInfo, device);
          if (!deviceInfo) return VK_ERROR_OUT_OF_HOST_MEMORY;
  
@@ -54136,7 +54346,7 @@ index 0558d2f..ee25dfd 100644
          if (hostBlobId) {
              info->hostmemId = hostBlobId;
          } else {
-@@ -9542,36 +11803,52 @@ class VkDecoderGlobalState::Impl {
+@@ -9542,36 +11794,52 @@ class VkDecoderGlobalState::Impl {
                  virtioGpuContextId, hostBlobId, std::move(descriptor),
                  exportedMemory.streamHandleType, info->caching,
                  std::optional<VulkanInfo>(vulkanInfo));
@@ -54214,7 +54424,7 @@ index 0558d2f..ee25dfd 100644
          }
  
          return VK_SUCCESS;
-@@ -9990,14 +12267,26 @@ class VkDecoderGlobalState::Impl {
+@@ -9990,14 +12258,26 @@ class VkDecoderGlobalState::Impl {
                              if (!descriptorSetInfo) {
                                  continue;
                              }
@@ -54248,7 +54458,7 @@ index 0558d2f..ee25dfd 100644
                                      }
                                  }
                              }
-@@ -10053,6 +12342,18 @@ class VkDecoderGlobalState::Impl {
+@@ -10053,6 +12333,18 @@ class VkDecoderGlobalState::Impl {
              m_vkEmulation->getGlobalState()->invalidateColorBuffer(cb);
          }
  
@@ -54267,7 +54477,7 @@ index 0558d2f..ee25dfd 100644
          if (m_vkEmulation->getFeatures().VulkanDisableCoherentMemoryAndEmulate.enabled()) {
              std::lock_guard<std::mutex> lock(mMutex);
              std::vector<VkMappedMemoryRange> memoryRangesToFlush;
-@@ -10740,6 +13041,14 @@ class VkDecoderGlobalState::Impl {
+@@ -10740,6 +13032,14 @@ class VkDecoderGlobalState::Impl {
  
          syncShadowImageForCommandBufferLocked(vk, commandBuffer, commandBufferInfo);
  
@@ -54282,7 +54492,7 @@ index 0558d2f..ee25dfd 100644
          if (context.processName) {
              commandBufferInfo->debugUtilsHelper.cmdEndDebugLabel(commandBuffer);
          }
-@@ -10821,6 +13130,56 @@ class VkDecoderGlobalState::Impl {
+@@ -10821,6 +13121,56 @@ class VkDecoderGlobalState::Impl {
          }
      }
  
@@ -54339,7 +54549,7 @@ index 0558d2f..ee25dfd 100644
      void on_vkCmdBindDescriptorSets(gfxstream::base::BumpPool* pool, VkSnapshotApiCallHandle,
                                      Boxed<VkCommandBuffer> boxed_commandBuffer,
                                      VkPipelineBindPoint pipelineBindPoint, VkPipelineLayout layout,
-@@ -10853,12 +13212,27 @@ class VkDecoderGlobalState::Impl {
+@@ -10853,12 +13203,27 @@ class VkDecoderGlobalState::Impl {
                                                      pDescriptorSets + descriptorSetCount);
          }
          if (needTrackComputeRebind) {
@@ -54373,7 +54583,7 @@ index 0558d2f..ee25dfd 100644
          }
      }
  
-@@ -10974,62 +13348,79 @@ class VkDecoderGlobalState::Impl {
+@@ -10974,62 +13339,79 @@ class VkDecoderGlobalState::Impl {
          auto device = unbox_VkDevice(boxed_device);
          auto vk = dispatch_VkDevice(boxed_device);
          VkRenderPassCreateInfo2 createInfo;
@@ -54486,7 +54696,7 @@ index 0558d2f..ee25dfd 100644
              pCreateInfo = &createInfo;
          }
  
-@@ -12926,9 +15317,12 @@ class VkDecoderGlobalState::Impl {
+@@ -12926,9 +15308,12 @@ class VkDecoderGlobalState::Impl {
          hostAlwaysDeviceExtensions.push_back(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME);
  #endif
  
@@ -54501,7 +54711,7 @@ index 0558d2f..ee25dfd 100644
                  res.push_back(extName);
              }
          }
-@@ -13500,6 +15894,13 @@ class VkDecoderGlobalState::Impl {
+@@ -13500,6 +15885,13 @@ class VkDecoderGlobalState::Impl {
          extractInfosWithDeviceInto(device, mDescriptorUpdateTemplateInfo,
                                     deviceObjects.descriptorUpdateTemplates);
          extractInfosWithDeviceInto(device, mMemoryInfo, deviceObjects.memories);
@@ -54515,7 +54725,7 @@ index 0558d2f..ee25dfd 100644
          extractInfosWithDeviceInto(device, mFenceInfo, deviceObjects.fences);
          extractInfosWithDeviceInto(device, mFramebufferInfo, deviceObjects.framebuffers);
          extractInfosWithDeviceInto(device, mImageInfo, deviceObjects.images);
-@@ -13669,6 +16070,11 @@ class VkDecoderGlobalState::Impl {
+@@ -13669,6 +16061,11 @@ class VkDecoderGlobalState::Impl {
                  destroyShaderModuleWithExclusiveInfo(device, deviceDispatch, shaderModule,
                                                       shaderModuleInfo);
                  delete_VkShaderModule(shaderModuleInfo.boxed);
@@ -54527,7 +54737,7 @@ index 0558d2f..ee25dfd 100644
              }
  
              LOG_CALLS_VERBOSE("%s: %zu pipelines.", __func__, deviceObjects.pipelines.size());
-@@ -13677,6 +16083,16 @@ class VkDecoderGlobalState::Impl {
+@@ -13677,6 +16074,16 @@ class VkDecoderGlobalState::Impl {
                  delete_VkPipeline(pipelineInfo.boxed);
              }
  
@@ -54544,7 +54754,7 @@ index 0558d2f..ee25dfd 100644
              LOG_CALLS_VERBOSE("%s: %zu pipelineCaches.", __func__, deviceObjects.pipelineCaches.size());
              for (auto& [pipelineCache, pipelineCacheInfo] : deviceObjects.pipelineCaches) {
                  destroyPipelineCacheWithExclusiveInfo(device, deviceDispatch, pipelineCache,
-@@ -13986,6 +16402,14 @@ class VkDecoderGlobalState::Impl {
+@@ -13986,6 +16393,14 @@ class VkDecoderGlobalState::Impl {
      uint64_t mNextSyncFdFencePinId GUARDED_BY(mSyncFdFencesMutex) = 1;
  
  #ifdef _WIN32
@@ -54559,7 +54769,7 @@ index 0558d2f..ee25dfd 100644
      int mSemaphoreId = 1;
      int genSemaphoreId() {
          if (mSemaphoreId == -1) {
-@@ -14710,6 +17134,15 @@ void VkDecoderGlobalState::on_vkDestroyPipelineCache(gfxstream::base::BumpPool*
+@@ -14710,6 +17125,15 @@ void VkDecoderGlobalState::on_vkDestroyPipelineCache(gfxstream::base::BumpPool*
      mImpl->on_vkDestroyPipelineCache(pool, apiCallHandle, Boxed<VkDevice>(boxed_device), pipelineCache, nullptr);
  }
  
@@ -55584,3 +55794,235 @@ index 0000000..5b65385
 +};
 +
 +} // extern "C"
+diff --git a/host/vulkan/emulated_textures/astc_texture.cpp b/host/vulkan/emulated_textures/astc_texture.cpp
+index 41bbbf47afacd09c5de3e735fb467508be2772da..a4bb395f936374b3c520451fde43bfb071c63471 100644
+--- a/host/vulkan/emulated_textures/astc_texture.cpp
++++ b/host/vulkan/emulated_textures/astc_texture.cpp
+@@ -77,7 +77,7 @@ AstcTexture::AstcTexture(VulkanDispatch* vk, VkDevice device, VkPhysicalDevice p
+ 
+ AstcTexture::~AstcTexture() { destroyVkBuffer(); }
+ 
+-bool AstcTexture::canDecompressOnCpu() const { return mDecompressor->available(); }
++bool AstcTexture::canDecompressOnCpu() const { return mDecompressor != nullptr && mDecompressor->available(); }
+ 
+ uint8_t* AstcTexture::createVkBufferAndMapMemory(size_t bufferSize) {
+     VkResult res;
+@@ -166,13 +166,21 @@ void AstcTexture::destroyVkBuffer() {
+ }
+ 
+ template <typename T>
+-void AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++bool AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                                 size_t astcDataSize, VkImage dstImage,
+                                                 VkImageLayout dstImageLayout, uint32_t regionCount,
+                                                 const T* pRegions,
+                                                 const VkDecoderContext& context) {
+     auto start_time = std::chrono::steady_clock::now();
+     mSuccess = false;
++    // Any failure before the first successful decode disables the CPU route for this texture so
++    // that the caller can fall back to the GPU route. Once a decode succeeded the compressed
++    // mipmaps may be stale, so the image must stay on the CPU route either way.
++    auto fail = [this]() {
++        mSuccess = false;
++        mCpuState.onFailure();
++        return false;
++    };
+     size_t decompSize = 0;  // How many bytes we need to hold the decompressed data
+ 
+     // Holds extra data about the region
+@@ -212,13 +220,13 @@ void AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, u
+         const VkDeviceSize compressedDataOffset = decompRegion.bufferOffset;
+ 
+         // Do all the precondition checks
+-        if (!isRegionValid(decompRegion, width, height)) return;
++        if (!isRegionValid(decompRegion, width, height)) return fail();
+         if (compressedDataOffset > astcDataSize || compressedSize > astcDataSize - compressedDataOffset) {
+             GFXSTREAM_WARNING(
+                 "ASTC CPU decompression: data out of bounds. Offset: %llu, Size: %llu, Total %llu",
+                 (unsigned long long)compressedDataOffset, (unsigned long long)compressedSize,
+                 (unsigned long long)astcDataSize);
+-            return;
++            return fail();
+         }
+ 
+         decompRegion.bufferOffset = decompSize;
+@@ -230,7 +238,7 @@ void AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, u
+     uint8_t* decompData = createVkBufferAndMapMemory(decompSize);
+     if (!decompData) {
+         destroyVkBuffer();  // The destructor would have done it anyway, but may as well do it early
+-        return;
++        return fail();
+     }
+ 
+     // Decompress each region
+@@ -249,7 +257,7 @@ void AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, u
+                               mDecompressor->getStatusString(status));
+             mVk->vkUnmapMemory(mDevice, mDecompBufferMemory);
+             destroyVkBuffer();
+-            return;
++            return fail();
+         }
+     }
+ 
+@@ -260,6 +268,7 @@ void AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, u
+                                 decompRegions.size(), decompRegions.data());
+ 
+     mSuccess = true;
++    mCpuState.onSuccess();
+     auto end_time = std::chrono::steady_clock::now();
+ 
+     // Compute stats
+@@ -277,20 +286,22 @@ void AstcTexture::on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, u
+             total_pixels / 1'000'000.0, total_time / 1000.0,
+             (float)total_pixels / total_time / 1000.0, bytes_used / 1000000.0);
+     }
++
++    return true;
+ }
+ 
+-void AstcTexture::on_vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++bool AstcTexture::on_vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                 size_t astcDataSize, VkImage dstImage,
+                                 VkImageLayout dstImageLayout, uint32_t regionCount,
+                                 const VkBufferImageCopy* pRegions,
+                                 const VkDecoderContext& context) {
+-    on_vkCmdCopyBufferToImageImpl(commandBuffer, srcAstcData, astcDataSize, dstImage, dstImageLayout, regionCount, pRegions, context);
++    return on_vkCmdCopyBufferToImageImpl(commandBuffer, srcAstcData, astcDataSize, dstImage, dstImageLayout, regionCount, pRegions, context);
+ }
+ 
+-void AstcTexture::on_vkCmdCopyBufferToImage2(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++bool AstcTexture::on_vkCmdCopyBufferToImage2(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                 size_t astcDataSize, const VkCopyBufferToImageInfo2* pCopyBufferToImageInfo,
+                                 const VkDecoderContext& context) {
+-    on_vkCmdCopyBufferToImageImpl(commandBuffer,
++    return on_vkCmdCopyBufferToImageImpl(commandBuffer,
+                                   srcAstcData,
+                                   astcDataSize,
+                                   pCopyBufferToImageInfo->dstImage,
+diff --git a/host/vulkan/emulated_textures/astc_texture.h b/host/vulkan/emulated_textures/astc_texture.h
+index 18f6d136a9c64e2a9d3a2b9d552b2336810e3a74..81fdb615d74ab73836f5d38aa30ce822dda9aebc 100644
+--- a/host/vulkan/emulated_textures/astc_texture.h
++++ b/host/vulkan/emulated_textures/astc_texture.h
+@@ -23,6 +23,28 @@ namespace gfxstream {
+ namespace host {
+ namespace vk {
+ 
++// CPU ASTC decode route state for one image. Kept separate from the Vulkan resources so the
++// fallback rules can be verified without a device (see diagnostics/cpu-astc-probe-*).
++struct AstcCpuDecodeState {
++    bool disabled = false;    // the CPU route must not be used again for this image
++    bool anySuccess = false;  // at least one copy was decoded on the CPU
++
++    bool usable(bool decompressorAvailable) const {
++        return decompressorAvailable && !disabled;
++    }
++
++    // A failure before the first successful decode moves this image to the GPU route, which needs
++    // the compressed payload uploaded. After a successful decode the compressed mipmaps may be
++    // stale, so the image has to stay on the CPU route instead.
++    void onFailure() {
++        if (!anySuccess) {
++            disabled = true;
++        }
++    }
++
++    void onSuccess() { anySuccess = true; }
++};
++
+ // Holds the resources necessary to perform CPU ASTC decompression of a single texture.
+ class AstcTexture {
+    public:
+@@ -35,22 +57,34 @@ class AstcTexture {
+     // Whether we're able to decompress ASTC textures on the CPU
+     bool canDecompressOnCpu() const;
+ 
++    // Whether the CPU route is still usable for this texture. Turns false once a decode failed
++    // before any successful decode, so the caller must then use the GPU route for this image.
++    bool usable() const { return mCpuState.usable(canDecompressOnCpu()); }
++
++    // Whether any copy into this texture was already decoded on the CPU. Once this is true the
++    // compressed mipmaps may be stale, so the image must never be switched to the GPU route.
++    bool anySuccessfulDecode() const { return mCpuState.anySuccess; }
++
++    // Exposed for the standalone probe; the decode path itself uses onFailure/onSuccess below.
++    const AstcCpuDecodeState& cpuState() const { return mCpuState; }
++
+     // Whether this texture was successfully decompressed on the CPU
+     bool successfullyDecompressed() const { return mSuccess; }
+ 
+-    void on_vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++    // Returns true when the copy was fully handled on the CPU (decompressed data uploaded).
++    bool on_vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                    size_t astcDataSize, VkImage dstImage,
+                                    VkImageLayout dstImageLayout, uint32_t regionCount,
+                                    const VkBufferImageCopy* pRegions,
+                                    const VkDecoderContext& context);
+-    void on_vkCmdCopyBufferToImage2(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++    bool on_vkCmdCopyBufferToImage2(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                    size_t astcDataSize, const VkCopyBufferToImageInfo2* pCopyBufferToImageInfo,
+                                    const VkDecoderContext& context);
+ 
+    private:
+ 
+     template<typename T>
+-    void on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
++    bool on_vkCmdCopyBufferToImageImpl(VkCommandBuffer commandBuffer, uint8_t* srcAstcData,
+                                    size_t astcDataSize, VkImage dstImage,
+                                    VkImageLayout dstImageLayout, uint32_t regionCount,
+                                    const T* pRegions,
+@@ -60,6 +94,7 @@ class AstcTexture {
+     void destroyVkBuffer();
+ 
+     bool mSuccess = false;  // true if the image was successfully decompressed
++    AstcCpuDecodeState mCpuState;  // CPU-route fallback state for this texture
+     VulkanDispatch* mVk;
+     VkDevice mDevice;
+     VkPhysicalDevice mPhysicalDevice;
+diff --git a/host/vulkan/vk_common_operations.cpp b/host/vulkan/vk_common_operations.cpp
+index f1e7bf01d026459d021107918e51d3b30b34068f..aad7ab78eae6d15498690461a84bf4264de16ec9 100644
+--- a/host/vulkan/vk_common_operations.cpp
++++ b/host/vulkan/vk_common_operations.cpp
+@@ -19,6 +19,7 @@
+ #include <vulkan/vk_enum_string_helper.h>
+ 
+ #include <glm/gtc/type_ptr.hpp>
++#include <cstdlib>
+ #include <iomanip>
+ #include <ostream>
+ #include <sstream>
+@@ -1908,6 +1909,20 @@ void VkEmulation::setFeatures(const gfxstream::host::FeatureSet& features) {
+     mAstcLdrEmulationMode = mFeatures.VulkanAstcEmulation.enabled()
+                                 ? AstcEmulationMode::Gpu
+                                 : AstcEmulationMode::Disabled;
++    // Host-side override for the ASTC CPU decode route. Default: follow the guest-visible feature,
++    // which selects the GPU decoder on this VM. Set GFXSTREAM_ASTC_CPU_DECODE=1 to decode guest
++    // uploads with astcenc on the host instead, or =0 to force the GPU route.
++    // The experimental CPU route
++    // decodes the guest staging buffer while the copy is recorded, so it relies on the guest
++    // having filled that buffer before recording the copy.
++    if (mAstcLdrEmulationMode != AstcEmulationMode::Disabled) {
++        if (const char* astcCpuDecode = std::getenv("GFXSTREAM_ASTC_CPU_DECODE")) {
++            const bool enabled = std::atoi(astcCpuDecode) != 0;
++            mAstcLdrEmulationMode = enabled ? AstcEmulationMode::Cpu : AstcEmulationMode::Gpu;
++            GFXSTREAM_INFO("ASTC LDR emulation overridden by GFXSTREAM_ASTC_CPU_DECODE: %s",
++                           enabled ? "cpu" : "gpu");
++        }
++    }
+     mEnableEtc2Emulation = mFeatures.VulkanEtc2Emulation.enabled();
+ }
+ 
+diff --git a/third_party/CMakeLists.txt b/third_party/CMakeLists.txt
+index b68e896cd07f9a4cc6abc5e3c3ec6385d774a84d..aeefe4ebacb261cf610a4db8e686af1627f2ccd3 100644
+--- a/third_party/CMakeLists.txt
++++ b/third_party/CMakeLists.txt
+@@ -32,6 +32,10 @@ if (ASTC_CPU_DECODING)
+     endif()
+ 
+     add_subdirectory(astc-encoder)
++    if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND TARGET astcdec-avx2-static)
++        target_compile_options(astcdec-avx2-static PRIVATE
++            -Wno-switch-default -Wno-unsafe-buffer-usage)
++    endif()
+ endif ()
+ 
+ # Enable perfetto in CMake if needed

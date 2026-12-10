@@ -7,13 +7,14 @@ namespace Android14Win;
 
 public partial class SettingsWindow : Window
 {
-    private bool _updatingUi;
+    private bool _updatingUi = true;
     private readonly IReadOnlyList<VulkanGpuInfo> _gpus;
     public VmSettings ResultSettings { get; private set; }
 
     public SettingsWindow(VmSettings current)
     {
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
         _gpus = VulkanGpuEnumerator.EnumerateGpus();
         ResultSettings = current.Clone();
         PopulateGpuCombo(ResultSettings.GpuDevice);
@@ -25,7 +26,7 @@ public partial class SettingsWindow : Window
         CmbGpu.Items.Clear();
         CmbGpu.Items.Add(new ComboBoxItem
         {
-            Content = "自動選擇（預設優先獨立顯卡）",
+            Content = Ui.Text("自動選擇（優先獨立顯卡）", "Auto (prefer discrete GPU)"),
             Tag = string.Empty,
         });
 
@@ -34,7 +35,7 @@ public partial class SettingsWindow : Window
         {
             CmbGpu.Items.Add(new ComboBoxItem
             {
-                Content = gpu.DisplayLabel,
+                Content = Ui.Language == "en" ? $"{gpu.Name} (Vulkan {gpu.ApiVersionText})" : gpu.DisplayLabel,
                 Tag = gpu.Name,
             });
             if (!matchedSaved && string.Equals(gpu.Name, savedGpu, StringComparison.OrdinalIgnoreCase))
@@ -47,7 +48,7 @@ public partial class SettingsWindow : Window
         {
             CmbGpu.Items.Add(new ComboBoxItem
             {
-                Content = $"{savedGpu}（已儲存，目前未偵測）",
+                Content = Ui.Text($"{savedGpu}（已儲存，目前未偵測）", $"{savedGpu} (saved, not detected)"),
                 Tag = savedGpu,
             });
         }
@@ -70,6 +71,8 @@ public partial class SettingsWindow : Window
             RbFpsUnlimited.IsChecked = s.FpsLimit != 60 && s.FpsLimit != 120;
 
             ChkVsync.IsChecked = s.VSync;
+            ChkCpuAstc.IsChecked = s.CpuAstcDecode;
+            SelectComboByTag(CmbLanguage, s.Language, fallbackIndex: 0);
 
             SelectComboByTag(CmbGpu, s.GpuDevice, fallbackIndex: 0);
             SelectComboByTag(CmbCpu, s.CpuCores.ToString(), fallbackIndex: 2);
@@ -187,24 +190,24 @@ public partial class SettingsWindow : Window
 
     private void BtnReset_Click(object sender, RoutedEventArgs e)
     {
-        LoadIntoUi(new VmSettings());
+        LoadIntoUi(new VmSettings { Language = (CmbLanguage.SelectedItem as ComboBoxItem)?.Tag as string ?? Ui.Language });
     }
 
     private void BtnApply_Click(object sender, RoutedEventArgs e)
     {
         if (!int.TryParse(TxtWidth.Text.Trim(), out int w) || w < 360 || w > 3840)
         {
-            MessageBox.Show(this, "寬度必須介於 360 到 3840 之間。", "設定驗證", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, Ui.Text("寬度必須介於 360 到 3840 之間。", "Width must be between 360 and 3840."), Ui.Text("設定驗證", "Settings validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (!int.TryParse(TxtHeight.Text.Trim(), out int h) || h < 360 || h > 3840)
         {
-            MessageBox.Show(this, "高度必須介於 360 到 3840 之間。", "設定驗證", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, Ui.Text("高度必須介於 360 到 3840 之間。", "Height must be between 360 and 3840."), Ui.Text("設定驗證", "Settings validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (!int.TryParse(TxtDpi.Text.Trim(), out int dpi) || dpi < 120 || dpi > 640)
         {
-            MessageBox.Show(this, "DPI 必須介於 120 到 640 之間。", "設定驗證", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, Ui.Text("DPI 必須介於 120 到 640 之間。", "DPI must be between 120 and 640."), Ui.Text("設定驗證", "Settings validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -223,6 +226,8 @@ public partial class SettingsWindow : Window
             CpuCores = cpu,
             MemoryMb = ram,
             GpuDevice = gpuDevice,
+            CpuAstcDecode = ChkCpuAstc.IsChecked == true,
+            Language = (CmbLanguage.SelectedItem as ComboBoxItem)?.Tag as string ?? Ui.Language,
         };
         next.Normalize();
         ResultSettings = next;

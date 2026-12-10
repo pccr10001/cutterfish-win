@@ -16,6 +16,8 @@ public sealed class VmSettings
     public int MemoryMb { get; set; } = 9216;
     /// <summary>Empty = Auto (prefer discrete GPU), otherwise exact Vulkan physical device name for ANDROID_EMU_VK_SELECT_GPU</summary>
     public string GpuDevice { get; set; } = "";
+    public bool CpuAstcDecode { get; set; }
+    public string Language { get; set; } = "zh-TW";
 
     public int EffectiveRefreshRate => FpsLimit switch
     {
@@ -37,6 +39,7 @@ public sealed class VmSettings
         CpuCores = Math.Clamp(CpuCores, 2, 16);
         MemoryMb = Math.Clamp(MemoryMb, 2048, 16384);
         GpuDevice = (GpuDevice ?? string.Empty).Trim();
+        Language = Language == "en" ? "en" : "zh-TW";
     }
 
     public VmSettings Clone() => new()
@@ -49,6 +52,8 @@ public sealed class VmSettings
         CpuCores = CpuCores,
         MemoryMb = MemoryMb,
         GpuDevice = GpuDevice,
+        CpuAstcDecode = CpuAstcDecode,
+        Language = Language,
     };
 
     public bool RequiresRestartComparedTo(VmSettings other) =>
@@ -58,6 +63,7 @@ public sealed class VmSettings
         VSync != other.VSync ||
         CpuCores != other.CpuCores ||
         MemoryMb != other.MemoryMb ||
+        CpuAstcDecode != other.CpuAstcDecode ||
         !string.Equals(GpuDevice, other.GpuDevice, StringComparison.OrdinalIgnoreCase);
 
     public static string GetConfigPath(string rootDir) => Path.Combine(rootDir, "vm-settings.json");

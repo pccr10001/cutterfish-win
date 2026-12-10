@@ -60,7 +60,7 @@ public sealed class CfVmmHost : IDisposable
         ActiveGpuName = string.Empty;
 
         if (!File.Exists(_vmmExe))
-            throw new FileNotFoundException($"找不到原生 VMM 執行檔：{_vmmExe}");
+            throw new FileNotFoundException($"VMM executable not found: {_vmmExe}");
 
         string kernelPath = Path.Combine(_runDir, "kernel");
         string initrdPath = Path.Combine(_runDir, "initrd.img");
@@ -68,7 +68,7 @@ public sealed class CfVmmHost : IDisposable
         string kernelLogPath = Path.Combine(_runDir, "kernel.log");
 
         if (!File.Exists(kernelPath) || !File.Exists(initrdPath) || !File.Exists(diskPath))
-            throw new FileNotFoundException($"找不到 Cuttlefish Android 14 開機映像（{_runDir}）");
+            throw new FileNotFoundException($"Cuttlefish Android 14 boot image not found ({_runDir})");
 
         KillStaleCfVmm();
 
@@ -124,6 +124,9 @@ public sealed class CfVmmHost : IDisposable
         psi.Environment["CROSVM_HOSTFWD"] = $"{AdbHostPort}:5555";
         psi.Environment["CROSVM_FPS_LIMIT"] = _settings.FpsLimit.ToString();
         psi.Environment["CROSVM_VSYNC"] = _settings.VSync ? "1" : "0";
+        psi.Environment.Remove("ANDROID_EMU_VK_LOG_CALLS");
+        psi.Environment.Remove("CROSVM_GUEST_AVX");
+        psi.Environment["GFXSTREAM_ASTC_CPU_DECODE"] = _settings.CpuAstcDecode ? "1" : "0";
         if (!string.IsNullOrWhiteSpace(_settings.GpuDevice))
         {
             psi.Environment["ANDROID_EMU_VK_SELECT_GPU"] = _settings.GpuDevice;
@@ -137,20 +140,20 @@ public sealed class CfVmmHost : IDisposable
             psi.Environment["CROSVM_PARENT_HWND"] = $"0x{parentHwnd.ToInt64():x}";
         }
 
-        string fpsDesc = _settings.FpsLimit == 0 ? "無上限" : $"{_settings.FpsLimit} FPS";
+        string fpsDesc = _settings.FpsLimit == 0 ? "Unlimited" : $"{_settings.FpsLimit} FPS";
         string vsyncDesc = _settings.VSync ? "VSync ON" : "VSync OFF";
-        string gpuDesc = string.IsNullOrWhiteSpace(_settings.GpuDevice) ? "自動選擇 GPU" : _settings.GpuDevice;
-        LogMessage?.Invoke(
-            $"啟動原生 VMM (cfvmm.exe + AEHD v2.2 + {gpuDesc}, {_settings.CpuCores} vCPU / {_settings.MemoryMb} MB, {w}×{h} @{dpi}dpi, {fpsDesc}, {vsyncDesc})...");
-        StatusChanged?.Invoke($"正在啟動 Cuttlefish Android 14 ({w}×{h} / {dpi} DPI / {fpsDesc})...");
+        string gpuDesc = string.IsNullOrWhiteSpace(_settings.GpuDevice) ? "Auto GPU" : _settings.GpuDevice;
+        string astc = _settings.CpuAstcDecode ? "CPU (experimental)" : "GPU";
+        LogMessage?.Invoke($"Starting cfvmm.exe (AEHD, {gpuDesc}, {_settings.CpuCores} vCPU, {_settings.MemoryMb} MB, {w}x{h}, {dpi} DPI, {fpsDesc}, {vsyncDesc}, ASTC: {astc})");
+        StatusChanged?.Invoke(Ui.Text("正在啟動 Cuttlefish Android 14…", "Starting Cuttlefish Android 14…"));
 
-        _brokerProc = Process.Start(psi) ?? throw new InvalidOperationException("無法啟動 cfvmm.exe");
+        _brokerProc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start cfvmm.exe");
         ulong l3Mask = TryGetSingleL3CcdMask(_settings.CpuCores, out int l3Count);
         if (l3Mask != 0)
         {
             IntPtr affinityPtr = (IntPtr)unchecked((long)l3Mask);
             try { _brokerProc.ProcessorAffinity = affinityPtr; } catch { }
-            LogMessage?.Invoke($"偵測到多 L3 CCD 處理器（{l3Count} 組 L3），已自動綁定單一 L3 CCD (0x{l3Mask:X}) 消除跨 CCD 快取延遲");
+            LogMessage?.Invoke($"Detected {l3Count} L3 groups. Pinned VMM to one L3 group (0x{l3Mask:X}).");
             // Re-apply after child cfvmm.exe processes spawn so every vCPU & gfxstream child inherits the same L3 CCD.
             _ = Task.Run(async () =>
             {
@@ -188,7 +191,7 @@ public sealed class CfVmmHost : IDisposable
                     string fallbackLog = Path.Combine(_runDir, $"vmm_last_{Environment.ProcessId}.log");
                     var fs = new FileStream(fallbackLog, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
                     _vmmLogWriter = new StreamWriter(fs) { AutoFlush = false };
-                    LogMessage?.Invoke($"vmm_last.log 正被其他程式占用，已改寫入 {Path.GetFileName(fallbackLog)}");
+                    LogMessage?.Invoke($"vmm_last.log is in use; writing to {Path.GetFileName(fallbackLog)}.");
                 }
                 catch { }
             }
@@ -207,8 +210,8 @@ public sealed class CfVmmHost : IDisposable
             WriteVmmLog($"[EXIT] cfvmm.exe exited (ExitCode={code})", flushNow: true);
             if (!_disposed)
             {
-                LogMessage?.Invoke($"cfvmm.exe 已結束 (ExitCode={code})");
-                StatusChanged?.Invoke("Android 14 VM 已停止");
+                LogMessage?.Invoke($"cfvmm.exe exited (ExitCode={code})");
+                StatusChanged?.Invoke(Ui.Text("Android 14 VM 已停止", "Android 14 VM stopped"));
             }
         };
 
@@ -292,6 +295,7 @@ public sealed class CfVmmHost : IDisposable
 
     private void WriteVmmLog(string line, bool flushNow = false)
     {
+        line = Ui.LogText(line);
         lock (_vmmLogLock)
         {
             try
@@ -386,9 +390,9 @@ public sealed class CfVmmHost : IDisposable
                      line.Contains("Positioning embedded child window", StringComparison.Ordinal)))
                 {
                     _displaySignaled = true;
-                    string fpsDesc = _settings.FpsLimit == 0 ? "無上限" : $"{_settings.FpsLimit} FPS";
+                    string fpsDesc = _settings.FpsLimit == 0 ? Ui.Text("無上限", "Unlimited") : $"{_settings.FpsLimit} FPS";
                     string vsyncDesc = _settings.VSync ? "VSync ON" : "VSync OFF";
-                    StatusChanged?.Invoke($"Android 14 執行中 — RTX GPU ({_settings.Width}×{_settings.Height} / {_settings.Dpi} DPI / {fpsDesc} / {vsyncDesc})");
+                    StatusChanged?.Invoke($"{Ui.Text("Android 14 執行中", "Android 14 running")} ({_settings.Width}×{_settings.Height} / {_settings.Dpi} DPI / {fpsDesc} / {vsyncDesc})");
                     DisplayReady?.Invoke();
                 }
             }
@@ -398,8 +402,8 @@ public sealed class CfVmmHost : IDisposable
 
     public async Task RestartAsync(ControlBridgeServer? ctl)
     {
-        StatusChanged?.Invoke("正在重新啟動 Cuttlefish Android 14...");
-        LogMessage?.Invoke("正在同步磁碟並重新啟動 cfvmm.exe...");
+        StatusChanged?.Invoke(Ui.Text("正在重新啟動 Android…", "Restarting Android…"));
+        LogMessage?.Invoke("Syncing disks and restarting cfvmm.exe...");
 
         if (ctl is { IsConnected: true })
         {

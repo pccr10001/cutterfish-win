@@ -5,6 +5,7 @@ A native Windows 11 Android 14 virtual machine built on **Cuttlefish**, **Google
 ## Highlights
 
 - **Zero Hyper-V / Zero QEMU**: Uses Google AEHD v2.2 (`\\.\AEHD`) directly via a custom `gvm` hypervisor + kernel IRQChip backend in `cfvmm.exe`.
+- **Launcher settings**: The icon-only sidebar shows tooltips on hover. The launcher supports English and Traditional Chinese, while logs stay in English. Restart actions ask for confirmation. The experimental CPU ASTC option is off by default (GPU decoding); it requires a confirmed Android restart and can reduce performance.
 - **Zero-Streaming Native GPU Presentation**: Embeds the `gfxstream` Vulkan swapchain directly inside WPF (`HwndHost`) with live 90° hardware rotation, multi-GPU selection (`NVIDIA RTX` / `AMD Radeon` / `Intel`), dynamic EDID refresh rates, and up to 120 FPS presentation.
 - **High-Performance 3D Gaming Stack (Vulkan 1.3 + OpenGL ES 3.2 / AEP)**:
   - AEHD NPT hardware dirty-page **ReBAR Shadow-VRAM** (`AehdRebarTracker` + 4-thread parallel sync) eliminating the discrete-GPU PCIe host-pointer bandwidth cliff.
@@ -169,7 +170,7 @@ cd cuttlefish-win
 ### 3. Build Components & Package GitHub Releases
 
 1. **VMM (`cfvmm.exe`)**: Build `repos/crosvm` in Release mode with Rust MSVC toolchain (`--features "gfxstream,virgl_renderer,slirp,audio,gpu"`), stage `crosvm.exe` → `runtime/crosvm-bin/cfvmm.exe` alongside `libslirp-0.dll` and `r8Brain.dll`.
-2. **Host Vulkan Backend (`libgfxstream_backend.dll`)**: Build `repos/gfxstream` with LLVM `clang-cl` + Ninja (`-DUSE_ANGLE_SHADER_PARSER=ON -DBUILD_STANDALONE=ON`), stage into `runtime/crosvm-bin/`.
+2. **Host Vulkan Backend (`libgfxstream_backend.dll`)**: Build `repos/gfxstream` with LLVM `clang-cl` + Ninja (`-DUSE_ANGLE_SHADER_PARSER=ON -DBUILD_STANDALONE=ON -DASTC_CPU_DECODING=ON`), stage into `runtime/crosvm-bin/`. Use the rebuilt DLL with the new launcher; older DLLs do not honor its CPU ASTC switch.
 3. **Guest Android 17 ANGLE**: Run `python .\src\angle-builder\build_angle_android.py`.
 4. **Guest Daemons & Shim**: Run `.\src\android-ctl\build-ctl.ps1`, `.\src\android-ime\build-apk.ps1`, and `.\src\asg-shim\build-shim.ps1`.
 5. **Build WPF App & Package Both Release ZIPs**:

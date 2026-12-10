@@ -191,7 +191,7 @@ public sealed class ControlBridgeServer : IDisposable
         {
             if (_writer == null || _reader == null)
             {
-                return (false, enable, "Android 控制通道尚未連線，請等待開機完成。");
+                return (false, enable, "Android control channel is not connected. Wait for Android to boot.");
             }
             await _writer.WriteLineAsync($"ADB_SET {(enable ? 1 : 0)}");
             var line = await _reader.ReadLineAsync();
@@ -199,10 +199,10 @@ public sealed class ControlBridgeServer : IDisposable
             {
                 CloseClientLocked();
                 ConnectionChanged?.Invoke(false);
-                return (false, enable, "控制通道中斷。");
+                return (false, enable, "Android control channel disconnected.");
             }
             bool nowOn = line.Contains("ADB=1", StringComparison.Ordinal);
-            return (true, nowOn, nowOn ? $"ADB 已開啟 ({AdbSerial})" : "ADB 已關閉");
+            return (true, nowOn, nowOn ? $"ADB enabled ({AdbSerial})" : "ADB disabled");
         }
         catch (Exception ex)
         {
@@ -217,14 +217,14 @@ public sealed class ControlBridgeServer : IDisposable
     {
         if (_writer == null || _reader == null || _stream == null) return false;
         var fi = new FileInfo(localPath);
-        if (!fi.Exists) { onLog?.Invoke($"找不到檔案：{localPath}"); return false; }
+        if (!fi.Exists) { onLog?.Invoke($"File not found: {localPath}"); return false; }
 
-        onLog?.Invoke($"上傳 {fi.Name} ({fi.Length / 1048576.0:F2} MB) 至 Android...");
+        onLog?.Invoke($"Uploading {fi.Name} ({fi.Length / 1048576.0:F2} MB) to Android...");
         await _writer.WriteLineAsync($"UPLOAD {remotePath} {fi.Length}");
         var ready = await _reader.ReadLineAsync();
         if (ready != "READY")
         {
-            onLog?.Invoke($"上傳初始化失敗：{ready}");
+            onLog?.Invoke($"Could not start upload: {ready}");
             return false;
         }
 
@@ -245,10 +245,10 @@ public sealed class ControlBridgeServer : IDisposable
         var done = await _reader.ReadLineAsync();
         if (done == null || !done.StartsWith("OK UPLOAD", StringComparison.Ordinal))
         {
-            onLog?.Invoke($"上傳失敗：{done}");
+            onLog?.Invoke($"Upload failed: {done}");
             return false;
         }
-        onLog?.Invoke("檔案上傳完成。");
+        onLog?.Invoke("Upload complete.");
         return true;
     }
 
@@ -265,7 +265,7 @@ public sealed class ControlBridgeServer : IDisposable
                     if (!await UploadFileLockedAsync(localApkPath, remote, onProgress, onLog))
                         return false;
 
-                    onLog("正在執行 pm install -r -g ...");
+                    onLog("Running pm install -r -g ...");
                     await _writer.WriteLineAsync($"INSTALL_APK {remote}");
                     while (true)
                     {
@@ -277,12 +277,12 @@ public sealed class ControlBridgeServer : IDisposable
                         }
                         else if (line.StartsWith("OK ", StringComparison.Ordinal))
                         {
-                            onLog("APK 安裝成功！");
+                            onLog("APK installed.");
                             return true;
                         }
                         else
                         {
-                            onLog($"APK 安裝失敗：{line}");
+                            onLog($"APK installation failed: {line}");
                             return false;
                         }
                     }
@@ -290,7 +290,7 @@ public sealed class ControlBridgeServer : IDisposable
             }
             catch (Exception ex)
             {
-                onLog($"控制通道安裝失敗：{ex.Message}");
+                onLog($"Control channel installation failed: {ex.Message}");
                 CloseClientLocked();
                 ConnectionChanged?.Invoke(false);
                 return false;
@@ -298,7 +298,7 @@ public sealed class ControlBridgeServer : IDisposable
             finally { _cmdLock.Release(); }
         }
 
-        onLog("透過 ADB 安裝 APK...");
+        onLog("Installing APK via ADB...");
         await RunAdbAsync($"connect {AdbSerial}", _ => { });
         return await RunAdbAsync($"-s {AdbSerial} install -r -g \"{localApkPath}\"", onLog);
     }
@@ -417,7 +417,7 @@ public sealed class ControlBridgeServer : IDisposable
             keep.Add(chosen.Entry);
             if (list.Count > 1)
             {
-                onLog($"偵測到多架構 Split APK，自動選用最適架構：{chosen.Entry.Name} ({chosen.Abi})");
+                onLog($"Selected split APK for ABI: {chosen.Entry.Name} ({chosen.Abi})");
             }
         }
 
@@ -430,7 +430,7 @@ public sealed class ControlBridgeServer : IDisposable
             keep.Add(chosen.Entry);
             if (list.Count > 1)
             {
-                onLog($"偵測到多密度 Split APK，自動選用最適 DPI：{chosen.Entry.Name} ({chosen.Dpi}dpi)");
+                onLog($"Selected split APK for density: {chosen.Entry.Name} ({chosen.Dpi} dpi)");
             }
         }
 
@@ -457,7 +457,7 @@ public sealed class ControlBridgeServer : IDisposable
             var extractedApks = new List<string>();
             var extractedObbs = new List<(string LocalPath, string PackageName, string FileName)>();
 
-            onLog($"正在解析套件封裝：{Path.GetFileName(bundlePath)}...");
+            onLog($"Reading package archive: {Path.GetFileName(bundlePath)}...");
             await Task.Run(() =>
             {
                 using var archive = ZipFile.OpenRead(bundlePath);
@@ -495,18 +495,17 @@ public sealed class ControlBridgeServer : IDisposable
 
             if (extractedApks.Count == 0)
             {
-                onLog("錯誤：封裝檔內找不到任何 .apk 檔案。");
+                onLog("No APK files found in the archive.");
                 return false;
             }
 
-            onLog($"解壓完成：共 {extractedApks.Count} 個 APK" +
-                  (extractedObbs.Count > 0 ? $" + {extractedObbs.Count} 個 OBB 資料檔" : "") + "。");
+            onLog($"Extracted {extractedApks.Count} APK(s) and {extractedObbs.Count} OBB file(s).");
 
             return await InstallSplitFilesAsync(extractedApks, extractedObbs, onLog, onProgress);
         }
         catch (Exception ex)
         {
-            onLog($"解析套件封裝失敗：{ex.Message}");
+            onLog($"Could not read package archive: {ex.Message}");
             return false;
         }
         finally
@@ -559,7 +558,7 @@ public sealed class ControlBridgeServer : IDisposable
                         uploadedSoFar += fileLen;
                     }
 
-                    onLog($"正在透過 PackageManager 安裝 {localApkPaths.Count} 個 Split APK...");
+                    onLog($"Installing {localApkPaths.Count} split APKs via PackageManager...");
                     await _writer.WriteLineAsync($"INSTALL_SPLIT {remoteDir}");
                     bool splitOk = false;
                     while (true)
@@ -577,7 +576,7 @@ public sealed class ControlBridgeServer : IDisposable
                         }
                         else
                         {
-                            onLog($"Split APK 安裝失敗：{line}");
+                            onLog($"Split APK installation failed: {line}");
                             return false;
                         }
                     }
@@ -592,7 +591,7 @@ public sealed class ControlBridgeServer : IDisposable
                             string safeObb = Regex.Replace(obb.FileName, @"[^A-Za-z0-9._\-]", "_");
                             string remoteTmp = $"/data/local/tmp/cf_obb/{safeObb}";
                             long baseBytes = uploadedSoFar;
-                            onLog($"正在安裝 OBB ({obb.PackageName}/{obb.FileName})...");
+                            onLog($"Installing OBB ({obb.PackageName}/{obb.FileName})...");
                             bool upOk = await UploadFileLockedAsync(
                                 obb.LocalPath, remoteTmp,
                                 p => onProgress?.Invoke(Math.Min(0.99, (baseBytes + p * fileLen) / totalBytes)),
@@ -607,19 +606,19 @@ public sealed class ControlBridgeServer : IDisposable
                                 if (line == null) { CloseClientLocked(); ConnectionChanged?.Invoke(false); return false; }
                                 if (line.StartsWith("LOG ", StringComparison.Ordinal)) onLog(line[4..]);
                                 else if (line.StartsWith("OK ", StringComparison.Ordinal)) break;
-                                else { onLog($"OBB 安裝失敗：{line}"); return false; }
+                                else { onLog($"OBB installation failed: {line}"); return false; }
                             }
                         }
                     }
 
                     onProgress?.Invoke(1.0);
-                    onLog("套件安裝成功！");
+                    onLog("Package installed.");
                     return true;
                 }
             }
             catch (Exception ex)
             {
-                onLog($"控制通道套件安裝失敗：{ex.Message}");
+                onLog($"Package installation via control channel failed: {ex.Message}");
                 CloseClientLocked();
                 ConnectionChanged?.Invoke(false);
                 return false;
@@ -628,7 +627,7 @@ public sealed class ControlBridgeServer : IDisposable
         }
 
         // ADB fallback
-        onLog($"透過 ADB install-multiple 安裝 {localApkPaths.Count} 個 APK...");
+        onLog($"Installing {localApkPaths.Count} APKs via ADB install-multiple...");
         await RunAdbAsync($"connect {AdbSerial}", _ => { });
         string quotedArgs = string.Join(" ", localApkPaths.Select(p => $"\"{p}\""));
         bool adbOk = await RunAdbAsync($"-s {AdbSerial} install-multiple -r -g {quotedArgs}", onLog);
@@ -638,7 +637,7 @@ public sealed class ControlBridgeServer : IDisposable
         {
             foreach (var obb in obbs)
             {
-                onLog($"透過 ADB 推送 OBB：{obb.PackageName}/{obb.FileName}...");
+                onLog($"Pushing OBB via ADB: {obb.PackageName}/{obb.FileName}...");
                 await RunAdbAsync($"-s {AdbSerial} shell \"mkdir -p '/sdcard/Android/obb/{obb.PackageName}'\"", onLog);
                 bool pushOk = await RunAdbAsync($"-s {AdbSerial} push \"{obb.LocalPath}\" \"/sdcard/Android/obb/{obb.PackageName}/{obb.FileName}\"", onLog);
                 if (!pushOk) return false;
@@ -655,7 +654,7 @@ public sealed class ControlBridgeServer : IDisposable
         {
             if (_writer == null || _reader == null)
             {
-                onLog("錯誤：Android Root 控制服務 (cf-win-ctl) 尚未連線，無法刷入系統 ZIP。");
+                onLog("Cannot apply system ZIP: Android control service (cf-win-ctl) is disconnected.");
                 return false;
             }
 
@@ -663,7 +662,7 @@ public sealed class ControlBridgeServer : IDisposable
             if (!await UploadFileLockedAsync(localZipPath, remote, onProgress, onLog))
                 return false;
 
-            onLog("開始套用 ZIP 套件（支援 OpenGApps / MindTheGapps / NikGApps / 系統覆蓋包）...");
+            onLog("Applying system ZIP (OpenGApps, MindTheGapps, NikGApps, or system overlay)...");
             await _writer.WriteLineAsync($"FLASH_ZIP {remote}");
             while (true)
             {
@@ -672,7 +671,7 @@ public sealed class ControlBridgeServer : IDisposable
                 {
                     CloseClientLocked();
                     ConnectionChanged?.Invoke(false);
-                    onLog("錯誤：刷入過程中控制通道中斷。");
+                    onLog("Android control channel disconnected while applying ZIP.");
                     return false;
                 }
                 if (line.StartsWith("LOG ", StringComparison.Ordinal))
@@ -681,19 +680,19 @@ public sealed class ControlBridgeServer : IDisposable
                 }
                 else if (line.StartsWith("OK ", StringComparison.Ordinal))
                 {
-                    onLog("ZIP 套用完成！即將自動重新啟動 Android...");
+                    onLog("ZIP applied. Restarting Android...");
                     return true;
                 }
                 else
                 {
-                    onLog($"ZIP 套用失敗：{line}");
+                    onLog($"Could not apply ZIP: {line}");
                     return false;
                 }
             }
         }
         catch (Exception ex)
         {
-            onLog($"ZIP 刷入例外錯誤：{ex.Message}");
+            onLog($"System ZIP error: {ex.Message}");
             CloseClientLocked();
             ConnectionChanged?.Invoke(false);
             return false;
@@ -757,7 +756,7 @@ public sealed class ControlBridgeServer : IDisposable
         }
         catch (Exception ex)
         {
-            onLog($"ADB 執行失敗：{ex.Message}");
+            onLog($"ADB command failed: {ex.Message}");
             return false;
         }
     }
